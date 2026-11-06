@@ -22,3 +22,7 @@ Unmodified overview, dark and flyout screenshots are copied from `../artifacts/r
 ## Local verification
 
 `node verify.cjs` uses the existing workspace Playwright installation and Microsoft Edge; neither is a shipped site dependency. This workspace-only helper is not required to view or deploy the page. Generated previews and validation output are ignored by Git.
+
+## Typography
+
+Inter is served locally from `assets/InterVariable.woff2` under the SIL Open Font License; see `assets/Inter-LICENSE.txt`. All page text uses Inter with system sans-serif fallbacks. App screenshots retain their original typography. No external font requests are made.
