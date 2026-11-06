@@ -1,0 +1,9 @@
+.dotnet/
+**/bin/
+**/obj/
+artifacts/
+.vs/
+.build-profile/
+.packages/
+marketing/preview-*.png
+marketing/VALIDATION.txt
