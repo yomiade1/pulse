@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="See what’s using your Windows PC. Pulse brings resource readings, app activity and local history together so you can decide what to check next.">
-  <meta name="theme-color" content="#154e4b">
-  <title>Pulse — See what’s keeping your PC busy.</title>
+  <meta name="description" content="Pulse is a system monitor for Windows 11. Every process grouped by app, the details Task Manager leaves out, local history, listening ports and read-only CLI/MCP access for coding agents. Runs entirely on your PC.">
+  <meta name="theme-color" content="#0f6b62">
+  <title>Pulse — See what’s keeping your PC busy</title>
   <link rel="icon" href="assets/pulse.svg" type="image/svg+xml">
   <link rel="preload" href="assets/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
@@ -13,40 +13,340 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="site-header"><a class="brand" href="#" aria-label="Pulse home"><span class="mark" aria-hidden="true">∿</span> Pulse <span class="brand-detail">Know what’s going on.</span></a><nav aria-label="Main navigation"><a href="#overview">Overview</a><a href="#closer-look">A closer look</a><a href="#questions">FAQs</a><a href="#pricing">Pricing ↗</a></nav></header>
-<div class="layout">
+
+<header class="topbar">
+  <a class="wordmark" href="#top" aria-label="Pulse home"><img src="assets/pulse.svg" alt="" width="28" height="28"> Pulse</a>
+  <nav aria-label="Main">
+    <a href="#overview">Overview</a>
+    <a href="#compare">Compare</a>
+    <a href="#agents">For developers</a>
+    <a href="#whats-new">What’s new</a>
+    <a href="#faq">FAQ</a>
+  </nav>
+</header>
+
+<div class="page" id="top">
 <main id="main">
-  <section class="hero" aria-labelledby="hero-title"><div class="product-line"><h1 id="hero-title">Pulse</h1><span class="version">FOR WINDOWS</span></div><h2>See what’s keeping<br>your PC busy.</h2><p class="lead">Is an app using all your memory? Is your disk busy? Pulse brings your PC’s activity into view, so you can spend less time looking for numbers and more time deciding what to do.</p><a class="text-link" href="#closer-look">Take a look inside <span aria-hidden="true">↓</span></a></section>
 
-  <figure class="hero-figure"><div class="screenshot-stage"><div class="screenshot-toolbar"><span><span class="live-dot"></span> A LOOK AT PULSE</span><div class="theme-tabs" role="group" aria-label="Screenshot appearance"><button type="button" id="light-view" aria-pressed="true">Light</button><button type="button" id="dark-view" aria-pressed="false">Dark</button></div></div><button class="screenshot-button" type="button" data-image="assets/pulse-overview.png" id="overview-image" aria-label="Enlarge Pulse overview screenshot"><img src="assets/pulse-overview.png" alt="Pulse overview showing CPU, memory, disk, network and battery readings, with unavailable readings explicitly labeled" width="1440" height="1000"></button></div><figcaption>The actual Pulse dashboard. Choose a theme, or select the image to enlarge it. Readings are from a preview test session, not your PC.</figcaption></figure>
-
-  <section class="prose" id="overview"><h2>What is Pulse?</h2><p>Pulse is a Windows app that helps you see how your computer is being used. Check CPU, memory, disk and network activity in one dashboard, then look closer at individual apps.</p><p>Keep a quick view in your notification area, or open the full window when you need more detail. Local history lets you look back, and CSV export gives you a record to work with.</p><h2>Your computer feels busy. Where do you start?</h2><p>A slow moment can leave you guessing. Too many apps? A download? Something still running in the background?</p><p>Start with the overview. Find the resource that’s busy, then search or sort the app list to narrow your search. Pulse gives you readings and context to investigate. You decide what needs attention.</p></section>
-
-  <section id="closer-look"><div class="prose"><h2>From a quick check to a closer look</h2><p>See the overall picture first. Follow the detail when you need it.</p></div><div class="feature-index"><div><span>01 / CHECK</span><h3>How’s the PC doing?</h3><p>CPU, memory, disk, network, supported GPU readings and battery state, together in one overview.</p></div><div><span>02 / FIND</span><h3>Which apps are busy?</h3><p>Search and sort running apps. Open an inspector for process details and the fields Windows makes available.</p></div><div><span>03 / LOOK BACK</span><h3>What changed over time?</h3><p>Review recorded system and app activity in local history. Export session readings as CSV for a closer look.</p></div></div>
-    <figure class="flyout-figure"><div class="flyout-stage"><div class="stage-copy"><span class="eyebrow">A QUICK CHECK, CLOSE BY</span><h3>Check in.<br>Get back<br>to your work.</h3><p>Click the notification-area icon<br>for a compact view of activity.</p></div><button class="screenshot-button" type="button" data-image="assets/pulse-flyout.png" aria-label="Enlarge Pulse notification-area view"><img src="assets/pulse-flyout.png" alt="Pulse’s compact notification-area view with resource readings" loading="lazy"></button></div><figcaption>The notification-area view in the current Pulse preview.</figcaption></figure>
+  <!-- Hero -->
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="title-row">
+      <img class="app-icon" src="assets/pulse.svg" alt="" width="64" height="64">
+      <h1 id="hero-title">Pulse</h1>
+      <span class="badge">0.2 preview</span>
+    </div>
+    <p class="tagline">See what’s keeping your PC busy. Every process, grouped by app, with the details Windows actually knows.</p>
+    <p class="serif">If you’ve ever opened Task Manager, watched the fan spin up and still not known <em>why</em>, Pulse is for you. Download it, open it, and the answer is one glance away. No account. No cloud. It’s all on your PC.</p>
   </section>
 
-  <section class="prose"><h2>A few more answers for developer work</h2><p>See which processes have listening ports or UDP bindings. Associate apps with project folders you choose. If you use Docker Desktop, you can opt in to a local container list.</p><p>Optional Codex and Claude session metadata can add context to your work. It doesn’t tell you whether an agent is currently working or waiting, and it doesn’t report account quotas.</p><p>Local command-line and MCP integrations provide read-only access to Pulse data. They start disabled. Detailed command-line access needs a separate permission.</p></section>
+  <figure class="shot" id="overview">
+    <div class="shot-frame">
+      <div class="shot-bar">
+        <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>The real Pulse 0.2 dashboard</span>
+        <div class="toggle" role="group" aria-label="Screenshot theme">
+          <button type="button" id="light-view" aria-pressed="true">Light</button>
+          <button type="button" id="dark-view" aria-pressed="false">Dark</button>
+        </div>
+      </div>
+      <button class="zoom" type="button" id="overview-image" data-image="assets/pulse-overview.png" aria-label="Enlarge the Pulse overview screenshot">
+        <img src="assets/pulse-overview.png" alt="Pulse overview: CPU, memory, GPU, disk, network and battery cards with recent-history bars, memory and private-commit donuts, and unavailable readings labelled as unavailable" width="1440" height="1000">
+      </button>
+    </div>
+    <figcaption>Overview on one screen. Unknown readings say “Unavailable”, never zero. Screenshot from a preview test session; select it to enlarge.</figcaption>
+  </figure>
 
-  <section class="prose"><h2>Useful numbers. Clear limits.</h2><p>Not every Windows PC exposes every reading. Pulse shows when data is unavailable and when process access is incomplete, rather than filling the gap with an estimate.</p><p>System memory and an app’s private memory commitment measure different things. So do process I/O and physical disk traffic. Pulse labels these readings so you can make a fair comparison.</p><p class="small-copy">The current preview doesn’t provide NPU activity, reliable per-app power use, universal temperature or fan readings, or AI account quotas. Available readings depend on your hardware and Windows permissions.</p></section>
-
-  <section class="prose" id="requirements"><h2>Runs on your PC. Keeps history there, too.</h2><p>Pulse stores its settings and activity history in your Windows user profile. There’s no cloud dashboard to set up. Optional integrations stay off until you enable them.</p><dl class="requirements"><div><dt>System</dt><dd>Windows 11, x64</dd></div><div><dt>Current build</dt><dd>0.1.0 preview · unsigned</dd></div><div><dt>Runtime</dt><dd>Included; no separate .NET install</dd></div><div><dt>Updates</dt><dd>Installed manually</dd></div></dl><p>Use the portable app, or the supplied PowerShell installer for a per-user installation. Closing the main window leaves collection running in the notification area. Choose Quit to stop it.</p><p class="small-copy">This is a preview, still being tested across hardware, displays and longer sessions. Windows may show an unknown-publisher warning. ARM64, older Windows versions and the full accessibility matrix aren’t verified.</p></section>
-
-  <section class="prose faq" id="questions"><h2>Before you get started</h2>
-    <details open><summary>Will Pulse make my computer faster?</summary><p>Pulse helps you investigate resource use. It doesn’t automatically tune your PC, clear memory or close apps. What improves performance will depend on what’s causing the problem.</p></details>
-    <details open><summary>Can I close an app from Pulse?</summary><p>You can review an action in the desktop app and request a normal window close. Force termination requires a separate typed-name confirmation and can lose unsaved work. Command-line and MCP integrations cannot terminate processes.</p></details>
-    <details open><summary>Why are some readings unavailable?</summary><p>Windows permissions, hardware and provider support affect what Pulse can see. Inaccessible process fields remain unknown. Pulse shows coverage information so an incomplete view isn’t mistaken for the whole picture.</p></details>
-    <details><summary>Does Pulse read my AI conversations?</summary><p>The optional session integration reads supported local JSONL metadata. It doesn’t display conversation prompts or claim to know an agent’s current working state. This integration starts disabled.</p></details>
-    <details><summary>Does it send my activity to a server?</summary><p>Pulse’s monitoring and history are local. It doesn’t need a publisher cloud service. If you enable the Docker integration, it connects to Docker Desktop’s local named pipe; it doesn’t scan for remote engines.</p></details>
-    <details><summary>How much will it cost?</summary><p>Pulse will be a paid app. Pricing is still to be confirmed. The price on this page is a placeholder, and purchasing is not available yet. Final licence terms and update coverage will be provided before sales open.</p></details>
-    <details><summary>Does the purchase include source code?</summary><p>No. Pulse is proprietary software. A purchase will provide a licence to use the app. Its source code will not be included or offered through this website.</p></details>
+  <!-- What is it -->
+  <section class="prose" aria-labelledby="what">
+    <h2 id="what">What is it?</h2>
+    <p class="serif">Pulse is a native Windows system monitor. It samples CPU, memory, disk, network, GPU and battery every couple of seconds, groups every process by the app it belongs to, and keeps a local history so you can see what happened while you were away. The basics, done right. Plus the answers you usually need three other tools for.</p>
   </section>
 
-  <section class="prose closing"><span class="eyebrow">LESS GUESSING. A CLEARER PLACE TO START.</span><h2>Know where to look next.</h2><p>When your PC is busy,<br>see what’s going on.</p><a class="text-link" href="#pricing">See the pricing preview <span aria-hidden="true">↗</span></a></section>
-  <footer><a class="footer-brand" href="#">∿ Pulse</a><p>A system monitor for Windows.<br>© <span id="year">2026</span> Pulse. All rights reserved.</p><span>Preview website · purchases are not available yet.</span></footer>
+  <!-- Task Manager -->
+  <section class="prose" id="compare" aria-labelledby="compare-title">
+    <h2 id="compare-title">But Windows already has Task Manager</h2>
+    <p class="serif">It does, and it’s good at ending tasks. It’s less good at telling you <em>which</em> app is the problem, what a process really is, what it was doing an hour ago, or which one is sitting on port 3000. That’s where Pulse starts.</p>
+    <div class="table-wrap">
+      <table class="compare">
+        <caption class="sr-only">Pulse compared with Windows Task Manager</caption>
+        <thead><tr><th scope="col"></th><th scope="col">Pulse</th><th scope="col">Task Manager</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Live CPU, memory, disk, network and GPU</th><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+          <tr><th scope="row">Processes grouped by app</th><td class="yes">Yes, by executable</td><td class="yes">Yes</td></tr>
+          <tr><th scope="row">History that survives restarts</th><td class="yes">Up to 90 days, system and per app</td><td class="part">App history tab, limited</td></tr>
+          <tr><th scope="row">Listening ports with the owning process</th><td class="yes">TCP and UDP, IPv4 and IPv6</td><td class="no">No (Resource Monitor)</td></tr>
+          <tr><th scope="row">Executable signature and publisher</th><td class="yes">Authenticode, on demand</td><td class="no">No</td></tr>
+          <tr><th scope="row">Quick view in the notification area</th><td class="yes">Full flyout</td><td class="part">CPU icon only</td></tr>
+          <tr><th scope="row">Group processes by project folder</th><td class="yes">Opt-in</td><td class="no">No</td></tr>
+          <tr><th scope="row">Sustained-load notifications</th><td class="yes">Opt-in, with cooldown</td><td class="no">No</td></tr>
+          <tr><th scope="row">CSV export, CLI and MCP for AI assistants</th><td class="yes">Read-only</td><td class="no">No</td></tr>
+          <tr><th scope="row">Ending a process</th><td class="part">Reviewed, with identity checks</td><td class="yes">One click</td></tr>
+          <tr><th scope="row">Price</th><td>Paid, to be confirmed</td><td class="yes">Included with Windows</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Closer look -->
+  <section aria-labelledby="closer">
+    <div class="prose head"><h2 id="closer">Take a closer look</h2></div>
+    <figure class="shot">
+      <div class="shot-frame dark-frame">
+        <button class="zoom" type="button" data-image="assets/pulse-dark.png" aria-label="Enlarge the dark theme screenshot">
+          <img src="assets/pulse-dark.png" alt="Pulse overview in the dark theme" width="1440" height="1000" loading="lazy">
+        </button>
+      </div>
+      <figcaption>Light, dark, or follow Windows. High-contrast mode uses your system colours.</figcaption>
+    </figure>
+
+    <div class="split">
+      <figure class="phone">
+        <button class="zoom" type="button" data-image="assets/pulse-flyout.png" aria-label="Enlarge the notification-area quick view">
+          <img src="assets/pulse-flyout.png" alt="Pulse quick view from the notification area: CPU, memory, network, disk, GPU and battery cards and the busiest apps" width="450" height="820" loading="lazy">
+        </button>
+      </figure>
+      <div class="split-copy">
+        <span class="kicker">Notification area</span>
+        <h3>A system monitor that lives next to the clock</h3>
+        <p class="serif">Click the Pulse icon for a live quick view: six readings and the five busiest apps. Click an app to open its processes. Close the main window and Pulse keeps sampling quietly; choose Quit and it stops completely.</p>
+        <p class="serif">Want it there from the moment you sign in? Turn on <strong>Start Pulse when I sign in</strong> and it starts straight to the notification area.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Inspector -->
+  <section class="prose" aria-labelledby="inspect">
+    <h2 id="inspect">Signature, parent and command line for every process</h2>
+    <p class="serif">Double-click an app to see every process behind it. For each one, Pulse shows what it is, where it came from and whether the file on disk is signed. It shows only what Windows will confirm.</p>
+    <figure class="inspector" aria-label="Illustration of the process inspector layout">
+      <div class="inspector-head"><strong>node</strong><span>Live at inspection</span></div>
+      <dl>
+        <div><dt>Process ID</dt><dd>18244 · plus creation time, so a reused PID is never mistaken for it</dd></div>
+        <div><dt>Executable</dt><dd>C:\Program Files\nodejs\node.exe</dd></div>
+        <div><dt>Parent</dt><dd>Code (11520) · creation order checked</dd></div>
+        <div><dt>Architecture</dt><dd>x64 (native) or emulated</dd></div>
+        <div><dt>Command line</dt><dd>Only when you ask for it</dd></div>
+        <div><dt>Signature</dt><dd>On-disk Authenticode trusted (offline; revocation not checked)</dd></div>
+        <div><dt>Publisher</dt><dd>From the signing certificate, kept separate from trust</dd></div>
+        <div><dt>Resources</dt><dd>Private commit, working set, peak, CPU time, threads, handles</dd></div>
+      </dl>
+      <figcaption>Illustration of the inspector’s fields. Example values.</figcaption>
+    </figure>
+    <p class="serif">Need to stop something? Pulse checks it’s still the same process, that it isn’t a Windows, service or critical process, and that it’s yours. Then it asks the app to close its window. Forcing a process to quit means typing its exact name, and every request is written to a local audit log.</p>
+  </section>
+
+  <!-- Fits in a lot of places -->
+  <section class="prose" aria-labelledby="fits">
+    <h2 id="fits">It fits a lot of moments</h2>
+    <ul class="leads">
+      <li><strong>When the fan spins up.</strong> Open the quick view, see the busiest app, done. No digging through a hundred <code>svchost</code> rows.</li>
+      <li><strong>When something ran overnight.</strong> History keeps time-weighted system readings and per-app hourly averages, so “it was slow earlier” becomes a chart.</li>
+      <li><strong>When a port is taken.</strong> The Ports view lists every TCP listener and UDP binding with its process, and whether it’s loopback, wildcard or one interface.</li>
+      <li><strong>When you don’t trust a process.</strong> Check its path, parent and signature before you decide what to do.</li>
+      <li><strong>On a laptop.</strong> Battery and power state are always visible. With an elevated terminal, the wake-blocker check shows what’s keeping the PC awake.</li>
+      <li><strong>When an AI assistant is helping.</strong> Give it read-only access through MCP and let it look at the same numbers you see.</li>
+    </ul>
+  </section>
+
+  <!-- Agents / developers -->
+  <section class="prose" id="agents" aria-labelledby="agents-title">
+    <h2 id="agents-title">Built for PCs that run coding agents</h2>
+    <p class="serif">Dev servers, watchers, containers and two or three agents in parallel. Pulse ties them back to the work they belong to.</p>
+    <ul class="leads">
+      <li><strong>Projects.</strong> Add your project folders and Pulse groups the processes running from them. Optionally, it matches <code>node</code>, <code>python</code>, <code>dotnet</code> and friends by their command-line paths too.</li>
+      <li><strong>Agent sessions.</strong> Opt in and Pulse lists recent Codex and Claude sessions from their local metadata. It never displays your prompts and doesn’t guess whether an agent is busy.</li>
+      <li><strong>Containers.</strong> Opt in to list Docker Desktop containers over its local pipe. Pulse checks who owns the pipe first.</li>
+      <li><strong>CLI and MCP.</strong> Ask Pulse from a terminal or an AI assistant. Read-only, off until you enable it, and process arguments need a second permission.</li>
+    </ul>
+    <div class="code" aria-label="Command-line example">
+      <div class="code-head"><span>Terminal</span><button type="button" class="copy" data-copy="cli-example">Copy</button></div>
+      <pre id="cli-example">Pulse.Cli.exe status
+Pulse.Cli.exe top --limit 10 --csv
+Pulse.Cli.exe processes --filter node
+Pulse.Cli.exe ports --filter 3000
+Pulse.Cli.exe history --hours 48</pre>
+    </div>
+    <div class="code" aria-label="MCP client configuration">
+      <div class="code-head"><span>MCP client configuration</span><button type="button" class="copy" data-copy="mcp-example">Copy</button></div>
+      <pre id="mcp-example">{
+  "mcpServers": {
+    "pulse": {
+      "command": "%LOCALAPPDATA%\\Programs\\PulseWindows\\Pulse.Cli.exe",
+      "args": ["--mcp"]
+    }
+  }
+}</pre>
+    </div>
+    <p class="note">Thirteen read-only tools, each marked read-only, with compact replies sized for an agent’s context. Some MCP clients don’t expand <code>%LOCALAPPDATA%</code>; use the full path if yours doesn’t.</p>
+  </section>
+
+  <!-- Privacy -->
+  <section class="prose" aria-labelledby="privacy">
+    <h2 id="privacy">What you run stays on your PC</h2>
+    <ul class="leads">
+      <li><strong>No account, no analytics.</strong> Pulse doesn’t sign you in or phone home, and there’s no cloud dashboard.</li>
+      <li><strong>Everything optional starts off.</strong> CLI/MCP, project command-line matching, agent metadata, Docker and notifications each have their own switch.</li>
+      <li><strong>History is numbers, not secrets.</strong> It stores readings and app names. No command lines, no environment variables.</li>
+      <li><strong>Your files, your folder.</strong> Settings, history and the audit log live in <code>%LOCALAPPDATA%\PulseWindows</code>. The uninstaller can remove them, or leave them.</li>
+      <li><strong>Only you.</strong> The CLI/MCP pipe accepts connections only from your Windows account on this PC.</li>
+    </ul>
+  </section>
+
+  <!-- Also included -->
+  <section aria-labelledby="also">
+    <div class="prose head"><h2 id="also">Also included</h2></div>
+    <div class="grid">
+      <div class="tile"><h3>Per-core CPU</h3><p>Every logical processor, plus a machine-normalised total that doesn’t pass 100%.</p></div>
+      <div class="tile"><h3>Memory, honestly labelled</h3><p>Physical memory in use and each app’s private commit are different numbers, so Pulse labels them separately.</p></div>
+      <div class="tile"><h3>Disk and network</h3><p>Physical disk read/write, free space, and transfer across active interfaces.</p></div>
+      <div class="tile"><h3>GPU</h3><p>The busiest GPU engine, shown as busiest, never summed into a misleading total.</p></div>
+      <div class="tile"><h3>Volume per app</h3><p>See playback sessions on your default speakers and set volume or mute per app.</p></div>
+      <div class="tile"><h3>Bluetooth</h3><p>Your known classic Bluetooth devices and whether they’re connected.</p></div>
+      <div class="tile"><h3>Smart notifications</h3><p>Opt in to alerts when CPU or memory stays high for two minutes, or disk space runs low. At most once every 30 minutes.</p></div>
+      <div class="tile"><h3>Export</h3><p>Session CSV, up to 30 days of stored history as CSV, a PNG of the dashboard, or JSON per process.</p></div>
+      <div class="tile"><h3>Light, dark or system</h3><p>Follows your Windows theme, or pick one. Ctrl+F jumps to the app filter, and the window is per-monitor DPI aware.</p></div>
+    </div>
+  </section>
+
+  <!-- Tools in one -->
+  <section class="prose" aria-labelledby="tools">
+    <h2 id="tools">Five places to look, in one window</h2>
+    <p class="serif">Before Pulse, answering “what’s going on?” meant hopping between these.</p>
+    <div class="table-wrap">
+      <table class="replaces">
+        <caption class="sr-only">Built-in Windows tools and the Pulse view that covers the same question</caption>
+        <thead><tr><th scope="col">You used to open</th><th scope="col">To find out</th><th scope="col">In Pulse</th></tr></thead>
+        <tbody>
+          <tr><td>Task Manager</td><td>What’s using CPU and memory</td><td>Overview and app list</td></tr>
+          <tr><td>Resource Monitor</td><td>Which process holds a port</td><td>Ports</td></tr>
+          <tr><td>Volume mixer</td><td>Which app is making noise</td><td>Sound</td></tr>
+          <tr><td>File properties</td><td>Is this executable signed?</td><td>Process inspector</td></tr>
+          <tr><td><code>powercfg /requests</code></td><td>What’s keeping the PC awake</td><td>Battery (needs an administrator)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- What's new -->
+  <section class="prose" id="whats-new" aria-labelledby="new-title">
+    <h2 id="new-title">What 0.2 added</h2>
+    <div class="stats" aria-label="Release highlights">
+      <div><b>13</b><span>read-only MCP tools</span></div>
+      <div><b>4</b><span>parallel CLI/MCP connections</span></div>
+      <div><b>0</b><span>accounts or analytics</span></div>
+    </div>
+    <ul class="leads">
+      <li><strong>It keeps going.</strong> If sampling, history or an integration hits an error, Pulse reports it and retries instead of quietly stopping.</li>
+      <li><strong>Notifications and sign-in start.</strong> Both opt-in, both off by default.</li>
+      <li><strong>Calmer app list.</strong> Rows update in place, so scroll position, selection and sort stay put.</li>
+      <li><strong>Smaller answers for agents.</strong> A compact <code>status</code>, plus <code>limit</code> and <code>filter</code> on the list commands.</li>
+      <li><strong>Stored-history export</strong> and a proper uninstaller.</li>
+      <li><strong>A real icon</strong> in the taskbar and the notification area.</li>
+    </ul>
+    <p class="note">Ideas being explored, not promised: per-process GPU use, Bluetooth LE battery levels, signed builds and automatic updates.</p>
+  </section>
+
+  <!-- Requirements -->
+  <section class="prose" id="requirements" aria-labelledby="req-title">
+    <h2 id="req-title">System requirements</h2>
+    <p class="serif">Pulse ships with its own runtime, so there’s nothing else to install.</p>
+    <div class="table-wrap">
+      <table class="reqs">
+        <tbody>
+          <tr><th scope="row">Windows</th><td>Windows 11, x64</td></tr>
+          <tr><th scope="row">Account</th><td>Standard user. No administrator rights needed</td></tr>
+          <tr><th scope="row">Disk</th><td>About 175 MB for the app, plus history (7 days by default)</td></tr>
+          <tr><th scope="row">Network</th><td>None. Pulse works offline</td></tr>
+          <tr><th scope="row">Current build</th><td>0.2.0 preview, not yet code-signed</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Installation -->
+  <section class="prose" id="install" aria-labelledby="install-title">
+    <h2 id="install-title">Installation</h2>
+    <p class="serif">Unzip the download, then run the per-user installer. It needs no administrator rights and creates no service or scheduled task.</p>
+    <div class="code">
+      <div class="code-head"><span>PowerShell</span><button type="button" class="copy" data-copy="install-example">Copy</button></div>
+      <pre id="install-example">powershell -File Install-Pulse.ps1</pre>
+    </div>
+    <p class="serif">Prefer portable? Run <code>Pulse.Desktop.exe</code> straight from the folder. Updating keeps a backup of the previous version, and puts it back if anything goes wrong. To remove Pulse, run <code>Uninstall-Pulse.ps1</code> from its folder.</p>
+  </section>
+
+  <!-- FAQ -->
+  <section class="prose faq" id="faq" aria-labelledby="faq-title">
+    <h2 id="faq-title">Frequently asked questions</h2>
+
+    <h3 class="faq-group">The app</h3>
+    <h4>Will Pulse make my PC faster?</h4>
+    <p class="serif">Not by itself. There are no “boost” buttons. Pulse shows you what’s using your PC so you can decide what to close, update or uninstall.</p>
+    <h4>Why do some readings say “Unavailable”?</h4>
+    <p class="serif">Because Windows didn’t give Pulse that number, and an honest blank is better than a confident zero. Some hardware has no supported provider (an NPU, for example), and some processes belong to other accounts or to Windows. The status line shows how many processes couldn’t be read.</p>
+    <h4>How much does Pulse use itself?</h4>
+    <p class="serif">In a 10-second spot check on our test PC, about 0.7% of the machine’s CPU while hidden. Memory is still above our target and is being worked on.</p>
+    <h4>Can Pulse close apps on its own?</h4>
+    <p class="serif">No. Only you can, from the desktop app, after reviewing the process. The CLI and MCP tools are read-only: they can assess a process but never end one.</p>
+
+    <h3 class="faq-group">Privacy and safety</h3>
+    <h4>Does it send anything about my PC anywhere?</h4>
+    <p class="serif">No. Pulse makes no internet connections. The only connection beyond your PC’s own data is to Docker Desktop’s local pipe, and only if you turn that on.</p>
+    <h4>Does it read my AI conversations?</h4>
+    <p class="serif">No. The opt-in agent integration reads session IDs and working folders from the start of local log files. Prompts are never displayed or stored.</p>
+    <h4>Can other programs read Pulse’s data?</h4>
+    <p class="serif">Only programs running as you, on this PC, and only once you enable integrations. Process command lines need a separate switch, because they sometimes contain passwords or tokens.</p>
+
+    <h3 class="faq-group">Buying and installing</h3>
+    <h4>How much will it cost?</h4>
+    <p class="serif">Pulse will be a paid app. The price and licence terms aren’t final yet, and purchasing isn’t open. We’ll publish both before sales start.</p>
+    <h4>Why does Windows warn about an unknown publisher?</h4>
+    <p class="serif">The preview isn’t code-signed yet. Signed builds are planned before release.</p>
+    <h4>How do updates work?</h4>
+    <p class="serif">For now, you install new versions yourself; the installer keeps a backup of the old one. Pulse has no automatic update service.</p>
+    <h4>Does it run on ARM or Windows 10?</h4>
+    <p class="serif">Only Windows 11 x64 is tested. Other versions may work but aren’t supported yet.</p>
+  </section>
+
+  <section class="closing" aria-labelledby="closing-title">
+    <img src="assets/pulse.svg" alt="" width="72" height="72">
+    <h2 id="closing-title">Stop guessing. See what’s going on.</h2>
+    <p class="serif">One window for the whole PC. Everything stays on your machine.</p>
+    <a class="cta" href="#pricing">See what’s included</a>
+  </section>
+
+  <footer>
+    <div><a class="wordmark small" href="#top"><img src="assets/pulse.svg" alt="" width="20" height="20"> Pulse</a><p>A system monitor for Windows 11.<br>Runs entirely on your PC. No account and no analytics.</p></div>
+    <div><p>Preview website. Purchasing isn’t open yet.<br>© <span id="year">2026</span> Pulse. All rights reserved.</p></div>
+  </footer>
 </main>
-<aside class="purchase-column" aria-label="Pulse pricing"><div class="purchase-card" id="pricing"><div class="purchase-title"><span><span class="card-mark">∿</span> Pulse</span><span class="price">$XX<small>USD · placeholder</small></span></div><div class="purchase-body"><h2>Get a clearer view of your PC.</h2><ul><li>Live resource readings</li><li>App search and process details</li><li>Local history and CSV export</li><li>A native Windows app</li></ul><a href="#purchase-status" class="buy-button" id="price-button">Get Pulse <span aria-hidden="true">↗</span></a><p class="purchase-note">Paid software. Price to be confirmed.</p><p class="purchase-status" id="purchase-status" role="status" hidden>Purchasing isn’t available yet. This is a pricing preview; no payment will be taken.</p></div></div><p class="aside-note">Windows 11 x64<br><a href="#requirements">Check requirements</a> · <a href="#questions">Read the FAQs</a></p></aside>
+
+<aside class="buy" aria-label="Pulse pricing">
+  <div class="buy-card" id="pricing">
+    <div class="buy-head">
+      <span class="buy-name"><img src="assets/pulse.svg" alt="" width="26" height="26"> Pulse</span>
+      <span class="buy-price">Price TBC</span>
+    </div>
+    <div class="buy-body">
+      <p class="buy-title">What’s included?</p>
+      <ul>
+        <li>Live monitor and notification-area quick view</li>
+        <li>App grouping and process inspector</li>
+        <li>Local history and CSV export</li>
+        <li>Ports, projects, containers and agent metadata</li>
+        <li>Read-only CLI and MCP tools</li>
+        <li>Per-user installer and uninstaller</li>
+      </ul>
+      <a class="buy-button" id="price-button" href="#purchase-status">Get Pulse</a>
+      <p class="buy-status" id="purchase-status" role="status" hidden>Purchasing isn’t open yet. This page is a preview; no payment is taken.</p>
+    </div>
+  </div>
+  <p class="buy-note">Windows 11 x64 · <a href="#requirements">Requirements</a> · <a href="#faq">FAQ</a></p>
+</aside>
 </div>
-<dialog id="image-dialog" aria-label="Enlarged Pulse screenshot"><button type="button" class="close-dialog" autofocus>Close <span aria-hidden="true">×</span></button><img src="assets/pulse-overview.png" alt=""></dialog>
+
+<dialog id="image-dialog" aria-label="Enlarged screenshot">
+  <button type="button" class="close-dialog" autofocus>Close <span aria-hidden="true">×</span></button>
+  <img src="assets/pulse-overview.png" alt="">
+</dialog>
 </body>
 </html>
