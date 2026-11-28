@@ -1,6 +1,11 @@
-//! History in SQLite, schema 3, read and written in place so a 0.2.1 database upgrades without data loss.
+//! History in SQLite, schema 4, migrated in place so a 0.2.1 or 0.3.0 database upgrades without data loss.
 //! App usage is accumulated in memory and written once per flush interval (B8); schema migrations are explicit,
 //! damaged files are quarantined, and a database written by a newer version is left untouched (B9).
+//!
+//! Schema 4 (1.0) adds minute and hour roll-ups of the system readings (`readings_minute`, `readings_hour`), each
+//! row holding time-weighted sums and the observed seconds behind them, so any range is read from at most a few
+//! thousand rows. Raw readings are kept for 24 hours, minute roll-ups for up to 31 days, hour roll-ups and per-app
+//! hours for the retention period.
 
 use crate::accounting::MAX_INTERVAL_SECONDS;
 use crate::model::{AppHistory, HistoryPoint, Snapshot};
@@ -10,7 +15,40 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-pub const SCHEMA_VERSION: i32 = 3;
+pub const SCHEMA_VERSION: i32 = 4;
+
+/// 2100-01-01: the open end of a range.
+const FAR_FUTURE_MS: i64 = 4_102_444_800_000;
+
+/// Raw readings older than this are deleted (their roll-ups remain).
+pub const RAW_KEEP_HOURS: f64 = 24.0;
+/// Minute roll-ups are kept this long at most (or for the retention period, when shorter).
+pub const MINUTE_KEEP_DAYS: i32 = 31;
+/// Longest retention the settings allow.
+pub const MAX_RETENTION_DAYS: i32 = 365;
+
+const ROLLUP_COLUMNS: &str = "at INTEGER PRIMARY KEY,cpu_sum REAL NOT NULL DEFAULT 0,cpu_obs REAL NOT NULL DEFAULT 0,mem_sum REAL NOT NULL DEFAULT 0,mem_obs REAL NOT NULL DEFAULT 0,rx_sum REAL NOT NULL DEFAULT 0,rx_obs REAL NOT NULL DEFAULT 0,tx_sum REAL NOT NULL DEFAULT 0,tx_obs REAL NOT NULL DEFAULT 0,observed REAL NOT NULL DEFAULT 0";
+
+/// Builds a roll-up of the raw readings with buckets of `width` milliseconds.
+fn rollup_from_raw(table: &str, width: i64) -> String {
+    format!(
+        "INSERT OR REPLACE INTO {table} SELECT (at/{width})*{width},SUM(COALESCE(cpu*interval,0)),SUM(CASE WHEN cpu IS NOT NULL THEN interval ELSE 0 END),SUM(COALESCE(memory*interval,0)),SUM(CASE WHEN memory IS NOT NULL THEN interval ELSE 0 END),SUM(COALESCE(rx*interval,0)),SUM(CASE WHEN rx IS NOT NULL THEN interval ELSE 0 END),SUM(COALESCE(tx*interval,0)),SUM(CASE WHEN tx IS NOT NULL THEN interval ELSE 0 END),SUM(interval) FROM readings GROUP BY at/{width};"
+    )
+}
+
+fn migration_four() -> String {
+    format!(
+        "CREATE TABLE IF NOT EXISTS readings_minute({ROLLUP_COLUMNS}); CREATE TABLE IF NOT EXISTS readings_hour({ROLLUP_COLUMNS}); {} {}",
+        rollup_from_raw("readings_minute", 60_000),
+        rollup_from_raw("readings_hour", 3_600_000)
+    )
+}
+
+fn upsert_rollup(table: &str) -> String {
+    format!(
+        "INSERT INTO {table}(at,cpu_sum,cpu_obs,mem_sum,mem_obs,rx_sum,rx_obs,tx_sum,tx_obs,observed) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(at) DO UPDATE SET cpu_sum=cpu_sum+excluded.cpu_sum,cpu_obs=cpu_obs+excluded.cpu_obs,mem_sum=mem_sum+excluded.mem_sum,mem_obs=mem_obs+excluded.mem_obs,rx_sum=rx_sum+excluded.rx_sum,rx_obs=rx_obs+excluded.rx_obs,tx_sum=tx_sum+excluded.tx_sum,tx_obs=tx_obs+excluded.tx_obs,observed=observed+excluded.observed;"
+    )
+}
 
 /// Ordered migrations keyed on `PRAGMA user_version`; entry `i` upgrades version `i` to `i + 1`.
 /// Versions 0 and 1 both mean "base tables may or may not exist" (0.2.0 used `IF NOT EXISTS`).
@@ -20,6 +58,16 @@ const MIGRATIONS: [&str; 3] = [
     // 3: seconds of CPU coverage where some member processes had no reading (B3).
     "ALTER TABLE app_hours ADD COLUMN cpu_partial REAL NOT NULL DEFAULT 0;",
 ];
+
+/// The SQL that upgrades `version` to `version + 1`.
+fn migration(version: i32) -> String {
+    match version {
+        0..=2 => MIGRATIONS[version as usize].to_owned(),
+        // 4: minute and hour roll-ups, filled from the raw readings already stored.
+        3 => migration_four(),
+        _ => String::new(),
+    }
+}
 
 const INSERT_READING: &str = "INSERT OR REPLACE INTO readings VALUES(?1,?2,?3,?4,?5,?6);";
 const UPSERT_APP: &str = "INSERT INTO app_hours(hour,identity,name,cpu_sum,cpu_observed,memory_sum,observed,cpu_partial) VALUES(?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(hour,identity) DO UPDATE SET name=excluded.name,cpu_sum=cpu_sum+excluded.cpu_sum,cpu_observed=cpu_observed+excluded.cpu_observed,memory_sum=memory_sum+excluded.memory_sum,observed=observed+excluded.observed,cpu_partial=cpu_partial+excluded.cpu_partial;";
@@ -98,9 +146,15 @@ pub struct History {
     pub flush_interval: Duration,
 }
 
-/// Bucket width grows with the range so a reply never exceeds about 1440 rows.
+/// Bucket width grows with the range so a reply never exceeds about 1440 rows. Beyond the 31 days kept at minute
+/// resolution, buckets are whole hours.
 pub fn bucket_minutes(hours: f64) -> i32 {
-    ((hours * 60.0 / 1440.0).ceil() as i32).max(1)
+    let minutes = ((hours * 60.0 / 1440.0).ceil() as i32).max(1);
+    if hours > (MINUTE_KEEP_DAYS * 24) as f64 {
+        ((minutes + 59) / 60) * 60
+    } else {
+        minutes
+    }
 }
 
 fn finite(v: Option<f64>) -> Option<f64> {
@@ -169,7 +223,7 @@ impl History {
                 .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
             tx.execute_batch(&format!(
                 "{} PRAGMA user_version={};",
-                MIGRATIONS[version as usize],
+                migration(version),
                 version + 1
             ))?;
             tx.commit()?;
@@ -247,22 +301,48 @@ impl History {
         let tx = self
             .db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        tx.prepare_cached(INSERT_READING)?.execute(params![
-            s.at.unix_millis(),
+        let interval = if valid { s.interval } else { 0.0 };
+        let (cpu, memory, rx, tx_rate) = (
             finite(s.cpu.value),
             finite(s.memory_used.value),
             finite(s.download.value),
             finite(s.upload.value),
-            if valid { s.interval } else { 0.0 },
+        );
+        tx.prepare_cached(INSERT_READING)?.execute(params![
+            s.at.unix_millis(),
+            cpu,
+            memory,
+            rx,
+            tx_rate,
+            interval,
         ])?;
+        let sum = |v: Option<f64>| v.map_or(0.0, |x| x * interval);
+        let obs = |v: Option<f64>| if v.is_some() { interval } else { 0.0 };
+        for (table, width) in [("readings_minute", 60_000i64), ("readings_hour", 3_600_000)] {
+            tx.prepare_cached(&upsert_rollup(table))?.execute(params![
+                s.at.unix_millis().div_euclid(width) * width,
+                sum(cpu),
+                obs(cpu),
+                sum(memory),
+                obs(memory),
+                sum(rx),
+                obs(rx),
+                sum(tx_rate),
+                obs(tx_rate),
+                interval,
+            ])?;
+        }
         if flush {
             Self::write_pending(&tx, &self.pending)?;
         }
         if prune {
-            let cutoff =
-                s.at.add_seconds(-(days.clamp(1, 90) as f64) * 86_400.0)
+            let days = days.clamp(1, MAX_RETENTION_DAYS);
+            let cutoff = s.at.add_seconds(-(days as f64) * 86_400.0).unix_millis();
+            let raw = s.at.add_seconds(-RAW_KEEP_HOURS * 3600.0).unix_millis();
+            let minutes =
+                s.at.add_seconds(-(days.min(MINUTE_KEEP_DAYS) as f64) * 86_400.0)
                     .unix_millis();
-            tx.execute_batch(&format!("DELETE FROM readings WHERE at IN (SELECT at FROM readings WHERE at<{cutoff} LIMIT 2000);DELETE FROM app_hours WHERE hour<{};", cutoff / 3_600_000))?;
+            tx.execute_batch(&format!("DELETE FROM readings WHERE at IN (SELECT at FROM readings WHERE at<{raw} LIMIT 5000);DELETE FROM readings_minute WHERE at IN (SELECT at FROM readings_minute WHERE at<{minutes} LIMIT 5000);DELETE FROM readings_hour WHERE at<{cutoff};DELETE FROM app_hours WHERE hour<{};", cutoff / 3_600_000))?;
         }
         tx.commit()?;
         if flush {
@@ -307,12 +387,39 @@ impl History {
         Ok(())
     }
 
+    /// System readings since `since` in buckets of `bucket_minutes`, time-weighted.
     pub fn read_system(&self, since: Timestamp, bucket_minutes: i32) -> Result<Vec<HistoryPoint>> {
+        self.read_system_between(
+            since,
+            Timestamp::from_unix_millis(FAR_FUTURE_MS),
+            bucket_minutes,
+        )
+    }
+
+    /// System readings in `[from, to]`. Whole-hour buckets read the hour roll-ups, others the minute roll-ups
+    /// (schema 4) or the raw readings (older schemas, read-only).
+    pub fn read_system_between(
+        &self,
+        from: Timestamp,
+        to: Timestamp,
+        bucket_minutes: i32,
+    ) -> Result<Vec<HistoryPoint>> {
         let width = bucket_minutes.clamp(1, 1440) as i64 * 60_000;
-        let sql = format!(
-            "SELECT (at/{width})*{width}, SUM(cpu*interval)/NULLIF(SUM(CASE WHEN cpu IS NOT NULL THEN interval ELSE 0 END),0), SUM(memory*interval)/NULLIF(SUM(CASE WHEN memory IS NOT NULL THEN interval ELSE 0 END),0), SUM(rx*interval)/NULLIF(SUM(CASE WHEN rx IS NOT NULL THEN interval ELSE 0 END),0), SUM(tx*interval)/NULLIF(SUM(CASE WHEN tx IS NOT NULL THEN interval ELSE 0 END),0),SUM(interval) FROM readings WHERE at>={} GROUP BY at/{width} ORDER BY at/{width} LIMIT 10000;",
-            since.unix_millis()
-        );
+        let (from, to) = (from.unix_millis(), to.unix_millis());
+        let sql = if self.schema >= 4 {
+            let table = if width % 3_600_000 == 0 {
+                "readings_hour"
+            } else {
+                "readings_minute"
+            };
+            format!(
+                "SELECT (at/{width})*{width}, SUM(cpu_sum)/NULLIF(SUM(cpu_obs),0), SUM(mem_sum)/NULLIF(SUM(mem_obs),0), SUM(rx_sum)/NULLIF(SUM(rx_obs),0), SUM(tx_sum)/NULLIF(SUM(tx_obs),0), SUM(observed) FROM {table} WHERE at>={from} AND at<={to} GROUP BY at/{width} ORDER BY at/{width} LIMIT 10000;"
+            )
+        } else {
+            format!(
+                "SELECT (at/{width})*{width}, SUM(cpu*interval)/NULLIF(SUM(CASE WHEN cpu IS NOT NULL THEN interval ELSE 0 END),0), SUM(memory*interval)/NULLIF(SUM(CASE WHEN memory IS NOT NULL THEN interval ELSE 0 END),0), SUM(rx*interval)/NULLIF(SUM(CASE WHEN rx IS NOT NULL THEN interval ELSE 0 END),0), SUM(tx*interval)/NULLIF(SUM(CASE WHEN tx IS NOT NULL THEN interval ELSE 0 END),0),SUM(interval) FROM readings WHERE at>={from} AND at<={to} GROUP BY at/{width} ORDER BY at/{width} LIMIT 10000;"
+            )
+        };
         let mut statement = self.db.prepare(&sql)?;
         let rows = statement.query_map([], |r| {
             Ok(HistoryPoint {
@@ -329,6 +436,16 @@ impl History {
     }
 
     pub fn read_apps(&mut self, since: Timestamp, limit: i32) -> Result<Vec<AppHistory>> {
+        self.read_apps_between(since, Timestamp::from_unix_millis(FAR_FUTURE_MS), limit)
+    }
+
+    /// Per-app averages over the whole UTC hours that intersect `[from, to]`, busiest first.
+    pub fn read_apps_between(
+        &mut self,
+        from: Timestamp,
+        to: Timestamp,
+        limit: i32,
+    ) -> Result<Vec<AppHistory>> {
         self.flush()?;
         let partial = if self.schema >= 3 {
             "SUM(cpu_partial)"
@@ -336,8 +453,9 @@ impl History {
             "0"
         };
         let sql = format!(
-            "SELECT identity,name,SUM(cpu_sum)/NULLIF(SUM(cpu_observed),0),SUM(memory_sum)/NULLIF(SUM(observed),0),SUM(observed),SUM(cpu_observed),{partial} FROM app_hours WHERE hour>={} GROUP BY identity ORDER BY SUM(cpu_sum) DESC LIMIT {};",
-            since.unix_seconds().div_euclid(3600),
+            "SELECT identity,name,SUM(cpu_sum)/NULLIF(SUM(cpu_observed),0),SUM(memory_sum)/NULLIF(SUM(observed),0),SUM(observed),SUM(cpu_observed),{partial} FROM app_hours WHERE hour>={} AND hour<={} GROUP BY identity ORDER BY SUM(cpu_sum) DESC LIMIT {};",
+            from.unix_seconds().div_euclid(3600),
+            to.unix_seconds().div_euclid(3600),
             limit.clamp(1, 1000)
         );
         let mut statement = self.db.prepare(&sql)?;
@@ -355,6 +473,46 @@ impl History {
         rows.collect::<std::result::Result<_, _>>()
             .map_err(Into::into)
     }
+
+    /// One app's hourly averages in `[from, to]` (CPU percent of the machine and private bytes).
+    pub fn read_app_series(
+        &mut self,
+        identity: &str,
+        from: Timestamp,
+        to: Timestamp,
+    ) -> Result<Vec<AppHourPoint>> {
+        self.flush()?;
+        let mut statement = self.db.prepare(
+            "SELECT hour*3600000, cpu_sum/NULLIF(cpu_observed,0), memory_sum/NULLIF(observed,0), cpu_observed FROM app_hours WHERE identity=?1 AND hour>=?2 AND hour<=?3 ORDER BY hour LIMIT 10000;",
+        )?;
+        let rows = statement.query_map(
+            params![
+                identity,
+                from.unix_seconds().div_euclid(3600),
+                to.unix_seconds().div_euclid(3600)
+            ],
+            |r| {
+                Ok(AppHourPoint {
+                    at: r.get(0)?,
+                    cpu: r.get(1)?,
+                    private_bytes: r.get(2)?,
+                    observed_seconds: r.get::<_, Option<f64>>(3)?.unwrap_or(0.0),
+                })
+            },
+        )?;
+        rows.collect::<std::result::Result<_, _>>()
+            .map_err(Into::into)
+    }
+}
+
+/// One hour of one app's history.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppHourPoint {
+    pub at: i64,
+    pub cpu: Option<f64>,
+    pub private_bytes: Option<f64>,
+    pub observed_seconds: f64,
 }
 
 impl Drop for History {
@@ -646,6 +804,184 @@ mod tests {
             4.0
         );
         assert_eq!(h.read_system(minute_ago(), 1).unwrap().len(), 1);
+    }
+
+    fn fixture_copy() -> PathBuf {
+        let path = db();
+        std::fs::copy(
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/fixtures/history-schema3.db"
+            ),
+            &path,
+        )
+        .unwrap();
+        path
+    }
+
+    /// 2026-11-28T00:00:00Z, the last reading in the fixture.
+    const FIXTURE_END: i64 = 1_796_256_000_000;
+
+    #[test]
+    fn schema_three_file_from_the_0_3_engine_migrates_to_rollups_without_loss() {
+        let path = fixture_copy();
+        assert_eq!(user_version(&path), 3);
+        let raw = Connection::open(&path).unwrap();
+        let (n, observed, cpu_weighted): (i64, f64, f64) = raw
+            .query_row(
+                "SELECT COUNT(*), SUM(interval), SUM(cpu*interval)/SUM(interval) FROM readings",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        let app_seconds: f64 = raw
+            .query_row("SELECT SUM(observed) FROM app_hours", [], |r| r.get(0))
+            .unwrap();
+        drop(raw);
+        assert_eq!(n, 12960);
+        // Reading it before the upgrade (read-only, as `pulse history` does) uses the raw readings.
+        let old = History::open_reader(&path).unwrap().unwrap();
+        let from = Timestamp::from_unix_millis(FIXTURE_END - 40 * 3_600_000);
+        let to = Timestamp::from_unix_millis(FIXTURE_END);
+        let before = old.read_system_between(from, to, 60).unwrap();
+        drop(old);
+        assert_eq!(user_version(&path), 3, "readers never migrate");
+
+        let mut h = writer(&path, Duration::ZERO);
+        assert_eq!(user_version(&path), 4);
+        let after = h.read_system_between(from, to, 60).unwrap();
+        assert_eq!(before.len(), after.len());
+        for (b, a) in before.iter().zip(&after) {
+            assert_eq!(a.at, b.at);
+            assert!((a.observed_seconds - b.observed_seconds).abs() < 1e-6);
+            assert!((a.cpu.unwrap() - b.cpu.unwrap()).abs() < 1e-9);
+            assert!((a.memory.unwrap() - b.memory.unwrap()).abs() < 1e-3);
+        }
+        let total: f64 = after.iter().map(|p| p.observed_seconds).sum();
+        assert!((total - observed).abs() < 1e-6);
+        let weighted: f64 = after
+            .iter()
+            .map(|p| p.cpu.unwrap() * p.observed_seconds)
+            .sum::<f64>()
+            / total;
+        assert!((weighted - cpu_weighted).abs() < 1e-9);
+        // Minute roll-ups give the same totals at minute resolution.
+        let minutes = h.read_system_between(from, to, 1).unwrap();
+        assert_eq!(minutes.len(), 36 * 60 + 1);
+        let apps = h.read_apps_between(from, to, 100).unwrap();
+        assert_eq!(apps.len(), 3);
+        let kept: f64 = apps.iter().map(|a| a.memory_observed_seconds).sum();
+        assert!((kept - app_seconds).abs() < 1e-6);
+        let series = h
+            .read_app_series(r"C:\PROGRAM FILES\NODEJS\NODE.EXE", from, to)
+            .unwrap();
+        assert_eq!(series.len(), 36);
+        assert!(
+            series
+                .iter()
+                .all(|p| p.cpu.is_some() && p.private_bytes == Some((400u64 << 20) as f64))
+        );
+    }
+
+    #[test]
+    fn raw_readings_are_pruned_after_a_day_and_rollups_remain() {
+        let path = fixture_copy();
+        let mut h = writer(&path, Duration::ZERO);
+        let count = |h: &History, table: &str| -> i64 {
+            h.db.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+                .unwrap()
+        };
+        let minutes = count(&h, "readings_minute");
+        let hours = count(&h, "readings_hour");
+        // Two days after the last reading: everything raw is older than 24 hours.
+        let later = Timestamp::from_unix_millis(FIXTURE_END + 2 * 86_400_000);
+        for i in 0..61 {
+            let s = samples::snapshot(
+                Some(later.add_seconds(2.0 * i as f64)),
+                2.0,
+                Some(1.0),
+                None,
+                None,
+                false,
+            );
+            h.append(&s, 365).unwrap();
+        }
+        // Three prune passes of at most 5000 rows remove all 12960 old raw readings.
+        assert_eq!(count(&h, "readings"), 61);
+        assert_eq!(count(&h, "readings_minute"), minutes + 3);
+        assert_eq!(count(&h, "readings_hour"), hours + 1);
+        let from = Timestamp::from_unix_millis(FIXTURE_END - 40 * 3_600_000);
+        let old: f64 = h
+            .read_system_between(from, Timestamp::from_unix_millis(FIXTURE_END), 60)
+            .unwrap()
+            .iter()
+            .map(|p| p.observed_seconds)
+            .sum();
+        assert!(
+            (old - 129_600.0).abs() < 1e-6,
+            "roll-ups keep the old readings"
+        );
+    }
+
+    #[test]
+    fn minute_rollups_expire_after_31_days_and_hours_after_retention() {
+        let path = db();
+        let mut h = writer(&path, Duration::ZERO);
+        let mk = |offset_days: f64| {
+            samples::snapshot(
+                Some(samples::at().add_seconds(offset_days * 86_400.0)),
+                2.0,
+                Some(5.0),
+                None,
+                None,
+                false,
+            )
+        };
+        h.append(&mk(-200.0), 90).unwrap();
+        h.append(&mk(-40.0), 90).unwrap();
+        for i in 0..29 {
+            h.append(&mk(-1.0 + i as f64 * 1e-4), 90).unwrap();
+        }
+        h.append(&mk(0.0), 90).unwrap();
+        let years = h
+            .read_system_between(
+                samples::at().add_seconds(-400.0 * 86_400.0),
+                samples::at(),
+                60,
+            )
+            .unwrap();
+        assert!(
+            years
+                .iter()
+                .all(|p| p.at > samples::at().add_seconds(-91.0 * 86_400.0).unix_millis()),
+            "hours older than retention removed"
+        );
+        assert!(
+            years
+                .iter()
+                .any(|p| p.at < samples::at().add_seconds(-39.0 * 86_400.0).unix_millis()),
+            "40-day-old hour kept"
+        );
+        let minutes = h
+            .read_system_between(
+                samples::at().add_seconds(-400.0 * 86_400.0),
+                samples::at(),
+                1,
+            )
+            .unwrap();
+        assert!(
+            minutes
+                .iter()
+                .all(|p| p.at > samples::at().add_seconds(-32.0 * 86_400.0).unix_millis()),
+            "minutes kept 31 days"
+        );
+    }
+
+    #[test]
+    fn long_ranges_use_whole_hour_buckets() {
+        assert_eq!(bucket_minutes(31.0 * 24.0), 31);
+        assert_eq!(bucket_minutes(90.0 * 24.0), 120);
+        assert_eq!(bucket_minutes(365.0 * 24.0), 420);
     }
 
     #[test]

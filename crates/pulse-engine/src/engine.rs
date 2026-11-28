@@ -452,6 +452,25 @@ impl Engine {
         read_history(&self.history_path(), hours)
     }
 
+    /// Stored history between two instants (Unix ms).
+    pub fn history_between(
+        &self,
+        from: i64,
+        to: i64,
+    ) -> Result<RangeReport, history::HistoryError> {
+        read_history_between(&self.history_path(), from, to)
+    }
+
+    /// One app's hourly history between two instants (Unix ms).
+    pub fn app_history(
+        &self,
+        identity: &str,
+        from: i64,
+        to: i64,
+    ) -> Result<Vec<history::AppHourPoint>, history::HistoryError> {
+        read_app_history(&self.history_path(), identity, from, to)
+    }
+
     /// Inspects an exact process instance. With `arguments`, the command line is read, cleaned, redacted unless
     /// redaction is turned off, and the read is logged (S3). Permission is checked by the caller.
     pub fn inspect(&self, row: &ProcessRow, arguments: bool, caller: &str) -> ProcessDetail {
@@ -543,6 +562,67 @@ fn log_command_line_read(
         &format!("{entry}\n"),
         1024 * 1024,
     );
+}
+
+/// Stored history between two instants, for the desktop's zoomable charts.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RangeReport {
+    pub from: i64,
+    pub to: i64,
+    pub bucket_minutes: i32,
+    pub system: Vec<HistoryPoint>,
+    pub apps: Vec<AppHistory>,
+    pub coverage: String,
+}
+
+/// System buckets (about 1440 per range at most) and the busiest apps between `from` and `to` (Unix ms).
+pub fn read_history_between(
+    path: &std::path::Path,
+    from: i64,
+    to: i64,
+) -> Result<RangeReport, history::HistoryError> {
+    let (from, to) = (from.min(to), from.max(to));
+    let hours = ((to - from) as f64 / 3_600_000.0).max(1.0 / 60.0);
+    let bucket = history::bucket_minutes(hours);
+    let (f, t) = (
+        Timestamp::from_unix_millis(from),
+        Timestamp::from_unix_millis(to),
+    );
+    let (system, apps) = match History::open_reader(path)? {
+        Some(mut h) => (
+            h.read_system_between(f, t, bucket)?,
+            h.read_apps_between(f, t, 100)?,
+        ),
+        None => (vec![], vec![]),
+    };
+    Ok(RangeReport {
+        from,
+        to,
+        bucket_minutes: bucket,
+        system,
+        apps,
+        coverage: format!(
+            "{bucket}-minute UTC buckets; apps over the whole UTC hours that intersect the range"
+        ),
+    })
+}
+
+/// One app's hourly averages between `from` and `to` (Unix ms).
+pub fn read_app_history(
+    path: &std::path::Path,
+    identity: &str,
+    from: i64,
+    to: i64,
+) -> Result<Vec<history::AppHourPoint>, history::HistoryError> {
+    match History::open_reader(path)? {
+        Some(mut h) => h.read_app_series(
+            identity,
+            Timestamp::from_unix_millis(from.min(to)),
+            Timestamp::from_unix_millis(from.max(to)),
+        ),
+        None => Ok(vec![]),
+    }
 }
 
 pub fn read_history(

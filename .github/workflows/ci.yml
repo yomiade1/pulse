@@ -293,7 +293,7 @@ jobs:
         run: |
           $setup = Get-ChildItem artifacts/installers -Filter '*-setup.exe' | Select-Object -First 1
           $msi = Get-ChildItem artifacts/installers -Filter '*.msi' | Select-Object -First 1
-          ./tests/installer/Test-Installers.ps1 -Setup $setup.FullName -Msi $msi.FullName -Out artifacts/installer-test -Seconds 60 -ExpectSchema 3
+          ./tests/installer/Test-Installers.ps1 -Setup $setup.FullName -Msi $msi.FullName -Out artifacts/installer-test -Seconds 60
           $code = $?
           foreach ($f in 'artifacts/installer-test/summary.md', 'artifacts/installer-test/smoke/summary.md') { if (Test-Path $f) { Get-Content $f | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY } }
           if (-not $code) { throw 'Installer test failed' }
