@@ -1,0 +1,42 @@
+{
+  "$comment": "IPC error codes and replayable request cases. Each case is one request line sent to a host in the stated state; 'expect' is the Error.Code of the reply, or 'ok' for a success whose Data must match the operation fixture.",
+  "codes": {
+    "version_mismatch": "Request Version is not the host's protocol (2). Checked first.",
+    "disabled": "Integrations are off. Since 0.2.1 the pipe does not exist while integrations are off, so a pipe client sees a connection failure instead; the code remains for in-process hosts and the moment a setting changes.",
+    "unknown_operation": "Operation is not in the operation table.",
+    "invalid_request": "Malformed JSON, unexpected top-level fields, or arguments that fail validation. MCP maps this to JSON-RPC -32602.",
+    "warming_up": "No snapshot has been collected yet (any operation except version).",
+    "unavailable": "The host does not provide this operation.",
+    "capacity": "The reply would exceed 4 MiB; narrow it with limit or filter.",
+    "source_failed": "A provider failed (I/O, access denied, process gone).",
+    "internal_error": "Unexpected host fault; the host keeps serving."
+  },
+  "order": ["version_mismatch", "disabled", "unknown_operation", "invalid_request (arguments)", "version succeeds", "warming_up", "operation"],
+  "cases": [
+    { "name": "malformed JSON", "state": { "integrations": true, "snapshot": true }, "request": "{\"Version\":2,", "expect": "invalid_request" },
+    { "name": "not an object", "state": { "integrations": true, "snapshot": true }, "request": "[2,\"status\"]", "expect": "invalid_request" },
+    { "name": "unexpected top-level field", "state": { "integrations": true, "snapshot": true }, "request": "{\"Version\":2,\"Operation\":\"status\",\"Extra\":1}", "expect": "invalid_request" },
+    { "name": "old protocol", "state": { "integrations": true, "snapshot": true }, "request": "{\"Version\":1,\"Operation\":\"status\"}", "expect": "version_mismatch" },
+    { "name": "version checked before integrations", "state": { "integrations": false, "snapshot": true }, "request": "{\"Version\":3,\"Operation\":\"status\"}", "expect": "version_mismatch" },
+    { "name": "integrations off", "state": { "integrations": false, "snapshot": true }, "transport": "in-process only", "request": "{\"Version\":2,\"Operation\":\"version\"}", "expect": "disabled" },
+    { "name": "unknown operation", "state": { "integrations": true, "snapshot": true }, "request": "{\"Version\":2,\"Operation\":\"reboot\"}", "expect": "unknown_operation" },
+    { "name": "missing operation", "state": { "integrations": true, "snapshot": true }, "request": "{\"Version\":2}", "expect": "unknown_operation" },
+    { "name": "arguments not an object", "state": { "integrations": true, "snapshot": true }, "request": "{\"Version\":2,\"Operation\":\"top\",\"Arguments\":[1]}", "expect": "invalid_request" },
+    { "name": "argument on operation without arguments", "state": { "integrations": true, "snapshot": true }, "request": "{\"Version\":2,\"Operation\":\"status\",\"Arguments\":{\"x\":1}}", "expect": "invalid_request" },
+    { "name": "unknown argument", "state": { "integrations": true, "snapshot": true }, "request": "{\"Version\":2,\"Operation\":\"top\",\"Arguments\":{\"limt\":5}}", "expect": "invalid_request" },
+    { "name": "limit below minimum", "state": { "integrations": true, "snapshot": true }, "request": "{\"Version\":2,\"Operation\":\"top\",\"Arguments\":{\"limit\":0}}", "expect": "invalid_request" },
+    { "name": "limit above maximum", "state": { "integrations": true, "snapshot": true }, "request": "{\"Version\":2,\"Operation\":\"processes\",\"Arguments\":{\"limit\":2049}}", "expect": "invalid_request" },
+    { "name": "hours above maximum", "state": { "integrations": true, "snapshot": true }, "request": "{\"Version\":2,\"Operation\":\"history\",\"Arguments\":{\"hours\":721}}", "expect": "invalid_request" },
+    { "name": "filter too long", "state": { "integrations": true, "snapshot": true }, "request": "{\"Version\":2,\"Operation\":\"ports\",\"Arguments\":{\"filter\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}}", "expect": "invalid_request" },
+    { "name": "process without pid", "state": { "integrations": true, "snapshot": true }, "request": "{\"Version\":2,\"Operation\":\"process\",\"Arguments\":{\"created\":\"5\"}}", "expect": "invalid_request" },
+    { "name": "created as a number", "state": { "integrations": true, "snapshot": true }, "request": "{\"Version\":2,\"Operation\":\"process\",\"Arguments\":{\"pid\":1,\"created\":5}}", "expect": "invalid_request" },
+    { "name": "created zero", "state": { "integrations": true, "snapshot": true }, "request": "{\"Version\":2,\"Operation\":\"can-quit\",\"Arguments\":{\"pid\":1,\"created\":\"0\"}}", "expect": "invalid_request" },
+    { "name": "process not in snapshot", "state": { "integrations": true, "snapshot": true }, "request": "{\"Version\":2,\"Operation\":\"can-quit\",\"Arguments\":{\"pid\":999999,\"created\":\"5\"}}", "expect": "invalid_request" },
+    { "name": "arguments need permission", "state": { "integrations": true, "snapshot": true, "detailedAccess": false }, "request": "{\"Version\":2,\"Operation\":\"process\",\"Arguments\":{\"pid\":{selfPid},\"created\":\"{selfCreated}\",\"arguments\":true}}", "expect": "invalid_request", "messageContains": "disabled" },
+    { "name": "version before first snapshot", "state": { "integrations": true, "snapshot": false }, "request": "{\"Version\":2,\"Operation\":\"version\"}", "expect": "ok" },
+    { "name": "status before first snapshot", "state": { "integrations": true, "snapshot": false }, "request": "{\"Version\":2,\"Operation\":\"status\"}", "expect": "warming_up" },
+    { "name": "status", "state": { "integrations": true, "snapshot": true }, "request": "{\"Version\":2,\"Operation\":\"status\"}", "expect": "ok" },
+    { "name": "top with limit and filter", "state": { "integrations": true, "snapshot": true }, "request": "{\"Version\":2,\"Operation\":\"top\",\"Arguments\":{\"limit\":1,\"filter\":\"a\"}}", "expect": "ok" },
+    { "name": "null arguments", "state": { "integrations": true, "snapshot": true }, "request": "{\"Version\":2,\"Operation\":\"processes\",\"Arguments\":null}", "expect": "ok" }
+  ]
+}

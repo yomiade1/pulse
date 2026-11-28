@@ -1,0 +1,114 @@
+{
+  "operation": "ports",
+  "title": "Listening ports",
+  "description": "IPv4/IPv6 TCP listeners and UDP bindings with owner identity coverage.",
+  "mcp": true,
+  "arguments": [
+    {
+      "name": "limit",
+      "type": "integer",
+      "description": "Maximum rows",
+      "required": false,
+      "minimum": 1,
+      "maximum": 4096,
+      "default": 200
+    },
+    {
+      "name": "filter",
+      "type": "string",
+      "description": "Case-insensitive substring of process name, address or port",
+      "required": false,
+      "maxLength": 260
+    }
+  ],
+  "data": {
+    "oneOf": [
+      {
+        "$ref": "../defs.schema.json#/$defs/WarmingUp"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "At": {
+            "$ref": "../defs.schema.json#/$defs/Timestamp"
+          },
+          "Rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "Protocol": {
+                  "enum": [
+                    "TCP listen",
+                    "UDP bind"
+                  ]
+                },
+                "Address": {
+                  "type": "string"
+                },
+                "Port": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "Pid": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "Created": {
+                  "anyOf": [
+                    {
+                      "$ref": "../defs.schema.json#/$defs/Ticks"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "Process": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "Binding": {
+                  "type": "string"
+                },
+                "IdentityStatus": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "Protocol",
+                "Address",
+                "Port",
+                "Pid",
+                "Created",
+                "Process",
+                "Binding",
+                "IdentityStatus"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "total": {
+            "$ref": "../defs.schema.json#/$defs/Count"
+          },
+          "omitted": {
+            "$ref": "../defs.schema.json#/$defs/Count"
+          },
+          "Issues": {
+            "$ref": "../defs.schema.json#/$defs/Strings"
+          }
+        },
+        "required": [
+          "At",
+          "Rows",
+          "total",
+          "omitted",
+          "Issues"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  }
+}

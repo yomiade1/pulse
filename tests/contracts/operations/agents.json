@@ -1,0 +1,76 @@
+{
+  "operation": "agents",
+  "title": "Agent sessions",
+  "description": "Opt-in local Codex/Claude session metadata; activity state remains unknown.",
+  "mcp": true,
+  "arguments": [],
+  "data": {
+    "oneOf": [
+      {
+        "$ref": "../defs.schema.json#/$defs/Disabled"
+      },
+      {
+        "$ref": "../defs.schema.json#/$defs/WarmingUp"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "At": {
+            "$ref": "../defs.schema.json#/$defs/Timestamp"
+          },
+          "Sessions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "Provider": {
+                  "type": "string"
+                },
+                "Id": {
+                  "type": "string"
+                },
+                "Project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "Source": {
+                  "type": "string"
+                },
+                "Modified": {
+                  "$ref": "../defs.schema.json#/$defs/Timestamp"
+                },
+                "State": {
+                  "type": "string"
+                },
+                "Schema": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "Provider",
+                "Id",
+                "Project",
+                "Source",
+                "Modified",
+                "State",
+                "Schema"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "Issues": {
+            "$ref": "../defs.schema.json#/$defs/Strings"
+          }
+        },
+        "required": [
+          "At",
+          "Sessions",
+          "Issues"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  }
+}

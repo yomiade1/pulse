@@ -1,0 +1,92 @@
+{
+  "operation": "containers",
+  "title": "Containers",
+  "description": "Opt-in local Docker Desktop container inventory.",
+  "mcp": true,
+  "arguments": [],
+  "data": {
+    "oneOf": [
+      {
+        "$ref": "../defs.schema.json#/$defs/Disabled"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "status": {
+            "const": "connecting"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "At": {
+            "$ref": "../defs.schema.json#/$defs/Timestamp"
+          },
+          "Rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "Id": {
+                  "type": "string"
+                },
+                "Name": {
+                  "type": "string"
+                },
+                "Image": {
+                  "type": "string"
+                },
+                "State": {
+                  "type": "string"
+                },
+                "Status": {
+                  "type": "string"
+                },
+                "Ports": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "Id",
+                "Name",
+                "Image",
+                "State",
+                "Status",
+                "Ports"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "Status": {
+            "type": "string"
+          },
+          "Total": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "Omitted": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "At",
+          "Rows",
+          "Status",
+          "Total",
+          "Omitted"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  }
+}

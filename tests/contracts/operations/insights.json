@@ -1,0 +1,10 @@
+{
+  "operation": "insights",
+  "title": "Insights",
+  "description": "Threshold observations; sustained state counts only observed interval time.",
+  "mcp": true,
+  "arguments": [],
+  "data": {
+    "$ref": "../defs.schema.json#/$defs/Strings"
+  }
+}

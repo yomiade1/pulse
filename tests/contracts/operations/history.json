@@ -1,0 +1,135 @@
+{
+  "operation": "history",
+  "title": "History",
+  "description": "Stored system history (time-weighted buckets sized to keep about 1440 rows) and per-app UTC-hour averages.",
+  "mcp": true,
+  "arguments": [
+    {
+      "name": "hours",
+      "type": "integer",
+      "description": "Hours to look back",
+      "required": false,
+      "minimum": 1,
+      "maximum": 720,
+      "default": 24
+    }
+  ],
+  "data": {
+    "type": "object",
+    "properties": {
+      "hours": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "bucketMinutes": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "system": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "At": {
+              "type": "integer",
+              "description": "Bucket start, Unix milliseconds (a JSON number; fits in 2^53)"
+            },
+            "Cpu": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "Memory": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "Download": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "Upload": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "ObservedSeconds": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "At",
+            "Cpu",
+            "Memory",
+            "Download",
+            "Upload",
+            "ObservedSeconds"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "apps": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "Identity": {
+              "type": "string"
+            },
+            "Name": {
+              "type": "string"
+            },
+            "AverageCpu": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "AveragePrivateBytes": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "MemoryObservedSeconds": {
+              "type": "number"
+            },
+            "CpuObservedSeconds": {
+              "type": "number"
+            },
+            "CpuPartialSeconds": {
+              "type": "number",
+              "description": "Part of CpuObservedSeconds where some member processes had no reading (added in 0.2.1, B3)"
+            }
+          },
+          "required": [
+            "Identity",
+            "Name",
+            "AverageCpu",
+            "AveragePrivateBytes",
+            "MemoryObservedSeconds",
+            "CpuObservedSeconds",
+            "CpuPartialSeconds"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "coverage": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "hours",
+      "bucketMinutes",
+      "system",
+      "apps",
+      "coverage"
+    ],
+    "additionalProperties": false
+  }
+}

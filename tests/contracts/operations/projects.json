@@ -1,0 +1,93 @@
+{
+  "operation": "projects",
+  "title": "Projects",
+  "description": "Processes associated with explicitly configured project roots.",
+  "mcp": true,
+  "arguments": [],
+  "data": {
+    "oneOf": [
+      {
+        "$ref": "../defs.schema.json#/$defs/WarmingUp"
+      },
+      {
+        "type": "object",
+        "properties": {
+          "At": {
+            "$ref": "../defs.schema.json#/$defs/Timestamp"
+          },
+          "Projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "Root": {
+                  "type": "string"
+                },
+                "Processes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "Pid": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "Created": {
+                        "$ref": "../defs.schema.json#/$defs/Ticks"
+                      },
+                      "Name": {
+                        "type": "string"
+                      },
+                      "Cpu": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "PrivateBytes": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "Evidence": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "Pid",
+                      "Created",
+                      "Name",
+                      "Cpu",
+                      "PrivateBytes",
+                      "Evidence"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "Root",
+                "Processes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "Unassociated": {
+            "$ref": "../defs.schema.json#/$defs/Count"
+          },
+          "Coverage": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "At",
+          "Projects",
+          "Unassociated",
+          "Coverage"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  }
+}

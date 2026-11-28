@@ -1,0 +1,305 @@
+{
+  "tools": [
+    {
+      "name": "status",
+      "title": "System status",
+      "description": "Compact live summary: system metrics with source/status, counts, the five busiest apps, staleness and collector health. Use top or processes for rows.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "System status",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "top",
+      "title": "Top apps",
+      "description": "App CPU ranking, busiest first. Private commit is distinct from physical memory. Discloses total and omitted rows.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "description": "Maximum rows",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 25
+          },
+          "filter": {
+            "type": "string",
+            "description": "Case-insensitive substring of the app/process name or executable path",
+            "maxLength": 260
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Top apps",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "processes",
+      "title": "Processes",
+      "description": "Process instances (PID plus creation identity), busiest CPU first. Discloses total and omitted rows.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "description": "Maximum rows",
+            "minimum": 1,
+            "maximum": 2048,
+            "default": 200
+          },
+          "filter": {
+            "type": "string",
+            "description": "Case-insensitive substring of the app/process name or executable path",
+            "maxLength": 260
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Processes",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "ports",
+      "title": "Listening ports",
+      "description": "IPv4/IPv6 TCP listeners and UDP bindings with owner identity coverage.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "description": "Maximum rows",
+            "minimum": 1,
+            "maximum": 4096,
+            "default": 200
+          },
+          "filter": {
+            "type": "string",
+            "description": "Case-insensitive substring of process name, address or port",
+            "maxLength": 260
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Listening ports",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "projects",
+      "title": "Projects",
+      "description": "Processes associated with explicitly configured project roots.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Projects",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "agents",
+      "title": "Agent sessions",
+      "description": "Opt-in local Codex/Claude session metadata; activity state remains unknown.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Agent sessions",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "containers",
+      "title": "Containers",
+      "description": "Opt-in local Docker Desktop container inventory.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Containers",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "battery",
+      "title": "Battery",
+      "description": "Battery charge and AC power state.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Battery",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "history",
+      "title": "History",
+      "description": "Stored system history (time-weighted buckets sized to keep about 1440 rows) and per-app UTC-hour averages.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "hours": {
+            "type": "integer",
+            "description": "Hours to look back",
+            "minimum": 1,
+            "maximum": 720,
+            "default": 24
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "History",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "insights",
+      "title": "Insights",
+      "description": "Threshold observations; sustained state counts only observed interval time.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Insights",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "awake",
+      "title": "Wake blockers",
+      "description": "Windows power requests (powercfg /requests). Requires an elevated host; otherwise reports requires_elevation.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Wake blockers",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "version",
+      "title": "Version",
+      "description": "Product and IPC protocol version.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Version",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "process",
+      "title": "Inspect process",
+      "description": "Inspect an exact process instance. Command-line arguments require separate desktop permission and arguments=true.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pid": {
+            "type": "integer",
+            "description": "Process ID",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "created": {
+            "type": "string",
+            "description": "UTC creation ticks as a decimal string (the Created value from processes) to preserve exact 64-bit process identity",
+            "pattern": "^[0-9]{1,19}$"
+          },
+          "arguments": {
+            "type": "boolean",
+            "description": "Also read the command line (requires desktop permission)",
+            "default": false
+          }
+        },
+        "required": [
+          "pid",
+          "created"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Inspect process",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    }
+  ]
+}

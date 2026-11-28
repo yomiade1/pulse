@@ -1,0 +1,23 @@
+{
+  "operation": "battery",
+  "title": "Battery",
+  "description": "Battery charge and AC power state.",
+  "mcp": true,
+  "arguments": [],
+  "data": {
+    "type": "object",
+    "properties": {
+      "Battery": {
+        "$ref": "../defs.schema.json#/$defs/Metric"
+      },
+      "PowerState": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "Battery",
+      "PowerState"
+    ],
+    "additionalProperties": false
+  }
+}

@@ -1,0 +1,119 @@
+{
+  "operation": "process",
+  "title": "Inspect process",
+  "description": "Inspect an exact process instance. Command-line arguments require separate desktop permission and arguments=true.",
+  "mcp": true,
+  "arguments": [
+    {
+      "name": "pid",
+      "type": "integer",
+      "description": "Process ID",
+      "required": true,
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    {
+      "name": "created",
+      "type": "string",
+      "description": "UTC creation ticks as a decimal string (the Created value from processes) to preserve exact 64-bit process identity",
+      "required": true,
+      "pattern": "^[0-9]{1,19}$"
+    },
+    {
+      "name": "arguments",
+      "type": "boolean",
+      "description": "Also read the command line (requires desktop permission)",
+      "required": false,
+      "default": false
+    }
+  ],
+  "data": {
+    "type": "object",
+    "properties": {
+      "Process": {
+        "$ref": "../defs.schema.json#/$defs/ProcessRow"
+      },
+      "Lifecycle": {
+        "type": "string"
+      },
+      "CommandLine": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "Version": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "Architecture": {
+        "type": "string"
+      },
+      "Parent": {
+        "anyOf": [
+          {
+            "$ref": "../defs.schema.json#/$defs/ProcessRow"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "Signature": {
+        "type": "string"
+      },
+      "Publisher": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "UserTicks": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "description": "CPU time in 100 ns ticks as a JSON number (not an identity)"
+      },
+      "KernelTicks": {
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "PeakWorkingSet": {
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "Handles": {
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "Issues": {
+        "$ref": "../defs.schema.json#/$defs/Strings"
+      }
+    },
+    "required": [
+      "Process",
+      "Lifecycle",
+      "CommandLine",
+      "Version",
+      "Architecture",
+      "Parent",
+      "Signature",
+      "Publisher",
+      "UserTicks",
+      "KernelTicks",
+      "PeakWorkingSet",
+      "Handles",
+      "Issues"
+    ],
+    "additionalProperties": false
+  }
+}

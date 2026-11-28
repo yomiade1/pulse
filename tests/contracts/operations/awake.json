@@ -1,0 +1,34 @@
+{
+  "operation": "awake",
+  "title": "Wake blockers",
+  "description": "Windows power requests (powercfg /requests). Requires an elevated host; otherwise reports requires_elevation.",
+  "mcp": true,
+  "arguments": [],
+  "data": {
+    "type": "object",
+    "properties": {
+      "At": {
+        "$ref": "../defs.schema.json#/$defs/Timestamp"
+      },
+      "Status": {
+        "type": "string"
+      },
+      "ExitCode": {
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "Output": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "At",
+      "Status",
+      "ExitCode",
+      "Output"
+    ],
+    "additionalProperties": false
+  }
+}

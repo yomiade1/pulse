@@ -96,6 +96,12 @@ static class Program
 
     static int Main(string[] args)
     {
+        if (args.Contains("--write-contracts"))
+        {
+            ContractTests.Write().GetAwaiter().GetResult();
+            return 0;
+        }
+
         string? filter = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
         var tests = typeof(Program).Assembly.GetTypes().SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)).Where(m => m.GetCustomAttribute<TestAttribute>() is not null).Select(m => (Name: m.DeclaringType!.Name + "." + m.Name, Method: m)).Where(t => filter is null || t.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)).OrderBy(t => t.Name, StringComparer.Ordinal).ToArray();
         int passed = 0, failed = 0, skipped = 0;

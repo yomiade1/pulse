@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "defs.schema.json",
+  "title": "Shared Pulse IPC shapes (protocol 2)",
+  "$comment": "Every object lists all of its properties as required and forbids others; nullability is expressed with a null type. 64-bit process creation ticks are decimal strings.",
+  "$defs": {
+    "Timestamp": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,7})?(Z|[+-][0-9]{2}:[0-9]{2})$", "description": "ISO 8601 date-time with offset" },
+    "Guid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "Ticks": { "type": "string", "pattern": "^[0-9]{1,19}$", "description": "UTC creation time in 100 ns ticks since 0001-01-01, as a decimal string so 64-bit identity survives JavaScript clients" },
+    "Count": { "type": "integer", "minimum": 0 },
+    "Strings": { "type": "array", "items": { "type": "string" } },
+    "Metric": {
+      "type": "object",
+      "properties": {
+        "Value": { "type": ["number", "null"], "description": "Null means unknown, never zero" },
+        "Unit": { "type": "string" },
+        "Source": { "type": "string" },
+        "Status": { "type": "string" },
+        "MeasuredAt": { "anyOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }] }
+      },
+      "required": ["Value", "Unit", "Source", "Status", "MeasuredAt"],
+      "additionalProperties": false
+    },
+    "OptionalMetric": { "anyOf": [{ "$ref": "#/$defs/Metric" }, { "type": "null" }] },
+    "ProcessRow": {
+      "type": "object",
+      "properties": {
+        "Pid": { "type": "integer", "minimum": 0 },
+        "Created": { "$ref": "#/$defs/Ticks" },
+        "Name": { "type": "string" },
+        "Path": { "type": ["string", "null"] },
+        "Cpu": { "type": ["number", "null"], "description": "Percent of the whole machine" },
+        "WorkingSet": { "type": ["integer", "null"] },
+        "PrivateBytes": { "type": ["integer", "null"] },
+        "Threads": { "type": ["integer", "null"] },
+        "Status": { "type": "string" },
+        "ReadBytes": { "type": ["integer", "null"] },
+        "WriteBytes": { "type": ["integer", "null"] },
+        "IoRate": { "type": ["number", "null"] }
+      },
+      "required": ["Pid", "Created", "Name", "Path", "Cpu", "WorkingSet", "PrivateBytes", "Threads", "Status", "ReadBytes", "WriteBytes", "IoRate"],
+      "additionalProperties": false
+    },
+    "AppRow": {
+      "type": "object",
+      "properties": {
+        "Identity": { "type": "string" },
+        "Name": { "type": "string" },
+        "Cpu": { "type": ["number", "null"], "description": "Sum of members with a reading; null only when no member has one" },
+        "PrivateBytes": { "type": ["integer", "null"] },
+        "Processes": { "$ref": "#/$defs/Count" },
+        "MemoryUnavailable": { "$ref": "#/$defs/Count" },
+        "CpuUnavailable": { "$ref": "#/$defs/Count", "description": "Members without a CPU reading (added in 0.2.1, B3)" },
+        "CpuPartial": { "type": "boolean", "description": "Cpu is a lower bound because CpuUnavailable > 0 (added in 0.2.1, B3)" }
+      },
+      "required": ["Identity", "Name", "Cpu", "PrivateBytes", "Processes", "MemoryUnavailable", "CpuUnavailable", "CpuPartial"],
+      "additionalProperties": false
+    },
+    "Page": {
+      "$comment": "rows are checked by the operation fixture",
+      "type": "object",
+      "properties": {
+        "rows": { "type": "array" },
+        "total": { "$ref": "#/$defs/Count" },
+        "omitted": { "$ref": "#/$defs/Count" }
+      },
+      "required": ["rows", "total", "omitted"],
+      "additionalProperties": false
+    },
+    "WarmingUp": {
+      "type": "object",
+      "properties": { "status": { "const": "warming up" } },
+      "required": ["status"],
+      "additionalProperties": false
+    },
+    "Disabled": {
+      "type": "object",
+      "properties": { "status": { "const": "disabled" }, "message": { "type": "string" } },
+      "required": ["status", "message"],
+      "additionalProperties": false
+    }
+  }
+}

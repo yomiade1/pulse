@@ -1,0 +1,111 @@
+{
+  "operation": "snapshot",
+  "title": "Full snapshot",
+  "description": "Complete collector record including every process and app row. Large; intended for scripts.",
+  "mcp": false,
+  "arguments": [],
+  "data": {
+    "type": "object",
+    "properties": {
+      "Id": {
+        "$ref": "../defs.schema.json#/$defs/Guid"
+      },
+      "At": {
+        "$ref": "../defs.schema.json#/$defs/Timestamp"
+      },
+      "Interval": {
+        "type": "number"
+      },
+      "Cpu": {
+        "$ref": "../defs.schema.json#/$defs/Metric"
+      },
+      "MemoryUsed": {
+        "$ref": "../defs.schema.json#/$defs/Metric"
+      },
+      "MemoryTotal": {
+        "$ref": "../defs.schema.json#/$defs/Metric"
+      },
+      "Download": {
+        "$ref": "../defs.schema.json#/$defs/Metric"
+      },
+      "Upload": {
+        "$ref": "../defs.schema.json#/$defs/Metric"
+      },
+      "DiskFree": {
+        "$ref": "../defs.schema.json#/$defs/Metric"
+      },
+      "DiskTotal": {
+        "$ref": "../defs.schema.json#/$defs/Metric"
+      },
+      "Battery": {
+        "$ref": "../defs.schema.json#/$defs/Metric"
+      },
+      "PowerState": {
+        "type": "string"
+      },
+      "Processes": {
+        "type": "array",
+        "items": {
+          "$ref": "../defs.schema.json#/$defs/ProcessRow"
+        }
+      },
+      "Apps": {
+        "type": "array",
+        "items": {
+          "$ref": "../defs.schema.json#/$defs/AppRow"
+        }
+      },
+      "Issues": {
+        "$ref": "../defs.schema.json#/$defs/Strings"
+      },
+      "Gpu": {
+        "$ref": "../defs.schema.json#/$defs/OptionalMetric"
+      },
+      "DiskRead": {
+        "$ref": "../defs.schema.json#/$defs/OptionalMetric"
+      },
+      "DiskWrite": {
+        "$ref": "../defs.schema.json#/$defs/OptionalMetric"
+      },
+      "CoreCpu": {
+        "anyOf": [
+          {
+            "type": "array",
+            "items": {
+              "$ref": "../defs.schema.json#/$defs/Metric"
+            }
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "WallClockDiscontinuity": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "Id",
+      "At",
+      "Interval",
+      "Cpu",
+      "MemoryUsed",
+      "MemoryTotal",
+      "Download",
+      "Upload",
+      "DiskFree",
+      "DiskTotal",
+      "Battery",
+      "PowerState",
+      "Processes",
+      "Apps",
+      "Issues",
+      "Gpu",
+      "DiskRead",
+      "DiskWrite",
+      "CoreCpu",
+      "WallClockDiscontinuity"
+    ],
+    "additionalProperties": false
+  }
+}
