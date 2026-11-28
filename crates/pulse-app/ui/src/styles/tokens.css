@@ -1,0 +1,35 @@
+/* Design tokens. Every text colour is checked against the surfaces it sits on (tests/unit/contrast.test.ts,
+   at least 4.5:1). Light is the default; dark applies for the Dark setting, or System when Windows is dark. */
+:root {
+  --bg: #E9ECF2; --win: #F5F6F9; --surface: #FFFFFF; --surface2: #F0F2F6; --border: #DDE1E9; --border-strong: #C5CBD6;
+  --text: #1A1D25; --muted: #535B6A; --accent: #2158C9; --accent-soft: #E4ECFC; --on-accent: #FFFFFF;
+  --cpu: #2158C9; --mem: #5A45CF; --gpu: #AD2C77; --disk: #8A5100; --net: #0A7650; --batt: #366B0F;
+  --ok: #0A7650; --ok-soft: #E0F3EB; --warn: #8A5100; --warn-soft: #FBF0DA; --crit: #B8232A; --crit-soft: #FCE8E9;
+  --scrim: rgba(10, 12, 18, .35);
+  --shadow: 0 10px 30px rgba(22, 28, 45, .14);
+  --ui: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+  --display: "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, sans-serif;
+  --mono: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --r: 8px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0B0D11; --win: #13161C; --surface: #1A1E26; --surface2: #222731; --border: #2A303C; --border-strong: #4A5262;
+    --text: #ECEEF3; --muted: #A3ABBA; --accent: #7AA8FF; --accent-soft: #1E2C49; --on-accent: #0B1530;
+    --cpu: #7AA8FF; --mem: #ACA0FF; --gpu: #F38DC5; --disk: #EDB04C; --net: #55D3A3; --batt: #93D45F;
+    --ok: #55D3A3; --ok-soft: #143327; --warn: #EDB04C; --warn-soft: #3A2E14; --crit: #FF8F8F; --crit-soft: #431C1F;
+    --scrim: rgba(0, 0, 0, .55);
+    --shadow: 0 10px 30px rgba(0, 0, 0, .5);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0B0D11; --win: #13161C; --surface: #1A1E26; --surface2: #222731; --border: #2A303C; --border-strong: #4A5262;
+  --text: #ECEEF3; --muted: #A3ABBA; --accent: #7AA8FF; --accent-soft: #1E2C49; --on-accent: #0B1530;
+  --cpu: #7AA8FF; --mem: #ACA0FF; --gpu: #F38DC5; --disk: #EDB04C; --net: #55D3A3; --batt: #93D45F;
+  --ok: #55D3A3; --ok-soft: #143327; --warn: #EDB04C; --warn-soft: #3A2E14; --crit: #FF8F8F; --crit-soft: #431C1F;
+  --scrim: rgba(0, 0, 0, .55);
+  --shadow: 0 10px 30px rgba(0, 0, 0, .5);
+  color-scheme: dark;
+}

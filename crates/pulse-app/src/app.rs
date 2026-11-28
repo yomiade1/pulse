@@ -597,12 +597,17 @@ async fn blocking<T: Send + 'static>(
 }
 
 #[tauri::command]
-async fn bootstrap(core: Shared<'_>) -> Result<Bootstrap, String> {
+async fn bootstrap(window: WebviewWindow, core: Shared<'_>) -> Result<Bootstrap, String> {
     let core = core.inner().clone();
     let engine = lock(&core.engine).clone();
     let exe = std::env::current_exe().unwrap_or_default();
     let startup = startup::interpret(registry::read_run_value().as_deref(), &exe);
-    let view = lock(&core.pending_view).take();
+    // Only the main window consumes the view it was asked to open on; the flyout leaves it alone.
+    let view = if window.label() == MAIN {
+        lock(&core.pending_view).take()
+    } else {
+        None
+    };
     let close_hint_shown = lock(&core.desktop).close_hint_shown;
     let mut notices = lock(&core.notices).clone();
     notices.extend(

@@ -1,0 +1,188 @@
+// A recorded replay of the bridge for the Playwright suite (built only with `vite build --mode mock`).
+// It answers every command from tests/fixtures/recording.json, keeps settings in memory and pushes the
+// recorded snapshots as engine events. Query options:
+//   ?manual            do not tick on a timer; tests call window.__pulseMock.tick()
+//   ?scenario=desktop  no GPU reading and no battery (absent hardware)
+//   ?scenario=blocked  another Pulse holds the instance lock
+//   ?hinted            the close-to-tray explanation was already shown
+import recording from '../../../tests/fixtures/recording.json';
+import type { Transport } from '../bridge';
+import type { Bootstrap, ProcessDetail, ProcessRow, Settings, Snapshot } from '../types';
+
+type Handler = (payload: unknown) => void;
+const params = new URLSearchParams(location.search);
+const scenario = params.get('scenario') ?? '';
+const listeners = new Map<string, Set<Handler>>();
+const calls: { cmd: string; args?: Record<string, unknown> }[] = [];
+let frame = 0;
+let settings: Settings = structuredClone(recording.bootstrap.settings as Settings);
+let startup = { enabled: false, otherProgram: null as string | null };
+const ended = new Set<string>();
+
+function shape(s: Snapshot): Snapshot {
+  let out = s;
+  if (ended.size) {
+    out = { ...out, Processes: out.Processes.filter((p) => !ended.has(`${p.Pid}:${p.Created}`)) };
+  }
+  if (scenario === 'desktop') {
+    out = {
+      ...out,
+      Gpu: { ...(out.Gpu as NonNullable<Snapshot['Gpu']>), Value: null, Status: 'no GPU engine counters' },
+      Battery: { ...out.Battery, Value: null, Status: 'no battery / unknown battery' },
+      PowerState: 'Plugged in',
+    };
+  }
+  return out;
+}
+
+function current(): Snapshot {
+  return shape(recording.snapshots[frame % recording.snapshots.length] as Snapshot);
+}
+
+function emit(event: string, payload: unknown) {
+  for (const h of listeners.get(event) ?? []) h(structuredClone(payload));
+}
+
+function tick() {
+  frame++;
+  emit('pulse://snapshot', current());
+}
+
+function find(pid: number, created: string): ProcessRow {
+  const p = current().Processes.find((x) => x.Pid === pid && x.Created === created);
+  if (!p) throw 'This process has exited, or its ID now belongs to another process.';
+  return p;
+}
+
+function protectedReason(p: ProcessRow): string | null {
+  if (p.Pid <= 4) return 'The monitor and system processes are protected';
+  if (!p.Path) return 'Executable identity unavailable';
+  if (/^C:\\Windows\\/i.test(p.Path)) return 'Windows system executables are protected';
+  if (/pulse-app\.exe$/i.test(p.Path)) return 'The monitor and system processes are protected';
+  return null;
+}
+
+function detail(p: ProcessRow, args: boolean): ProcessDetail {
+  const parent = current().Processes.find((x) => x.Name === 'explorer.exe') ?? null;
+  return {
+    Process: p,
+    Lifecycle: 'Live at inspection',
+    CommandLine: args ? `"${p.Path ?? p.Name}" --port 3000 --token=[redacted]` : null,
+    Version: p.Path ? '22.11.0.0' : null,
+    Architecture: 'x64',
+    Parent: parent && parent.Pid !== p.Pid ? { ...parent, PrivateBytes: null, WorkingSet: null, Threads: null, ReadBytes: null, WriteBytes: null, IoRate: null } : null,
+    Signature: p.Path ? 'On-disk signature trusted (offline; revocation not checked)' : 'Unavailable',
+    Publisher: p.Path ? 'Example Publisher Ltd' : null,
+    UserTicks: 1_200_000,
+    KernelTicks: 300_000,
+    PeakWorkingSet: p.WorkingSet,
+    Handles: 412,
+    Issues: [],
+  };
+}
+
+const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
+  bootstrap: () => {
+    if (scenario === 'blocked') {
+      return { ...recording.bootstrap, blocked: 'Another copy of Pulse is already monitoring this PC: the headless pulse-host or the older Pulse desktop. Quit it, then choose Try again.', settings: null, snapshot: null, series: [], ports: null, projects: null };
+    }
+    return {
+      ...recording.bootstrap,
+      snapshot: current(),
+      settings,
+      startup,
+      closeHintShown: params.has('hinted'),
+      containers: settings.DockerEnabled ? recording.containers : null,
+      agents: settings.AgentLogsEnabled ? recording.agents : null,
+      view: params.get('view'),
+    };
+  },
+  retry_engine: () => { throw 'Another copy of Pulse is still running.'; },
+  health_report: () => recording.health,
+  insights: () => [],
+  history: (a) => (recording.history as Record<string, unknown>)[String(a.hours)] ?? recording.history[24],
+  export_history: (a) => `C:\\Users\\dev\\Downloads\\pulse-history-${a.hours}h-20261128T090000Z.csv`,
+  inspect: (a) => detail(find(a.pid as number, a.created as string), !!a.arguments),
+  assess: (a) => {
+    const p = find(a.pid as number, a.created as string);
+    const reason = protectedReason(p);
+    return {
+      Pid: p.Pid, Created: p.Created, Verdict: reason ? 'blocked' : 'human_review',
+      Reasons: [reason ?? 'Unsaved work and child processes are unknown; confirm before ending it.'],
+      GracefulAvailable: !reason && /chrome|Code|slack|Spotify/.test(p.Name), ForceAvailable: !reason,
+    };
+  },
+  end_process: (a) => {
+    const p = find(a.pid as number, a.created as string);
+    if (a.force && a.confirmation !== p.Name) return { Status: 'refused', Message: 'Type the exact process name to confirm force termination' };
+    if (a.force) {
+      ended.add(`${p.Pid}:${p.Created}`);
+      return { Status: 'requested', Message: 'Termination requested for the verified process instance only; descendants were not terminated.' };
+    }
+    return { Status: 'requested', Message: 'Window close requested. The app may prompt to save or refuse to close.' };
+  },
+  configure: (a) => {
+    const patch = a.patch as Partial<Settings>;
+    const errors: Record<string, string> = {};
+    for (const [k, v] of Object.entries(patch)) {
+      if (k === 'ProjectRoots') {
+        for (const root of v as string[]) {
+          if (!/^[A-Za-z]:\\|^\\\\/.test(root)) errors[k] = `“${root}” is not a full folder path, such as C:\\src\\app.`;
+          else if (/missing/i.test(root)) errors[k] = `The folder “${root}” does not exist.`;
+        }
+      }
+      if (k === 'IntervalSeconds' && !((v as number) >= 1 && (v as number) <= 10)) errors[k] = 'Choose an update speed between 1 and 10 seconds.';
+    }
+    if (Object.keys(errors).length) throw errors;
+    settings = { ...settings, ...patch };
+    if (patch.ProjectRoots && patch.ProjectRoots.length === 0) settings.ProjectRoots = null;
+    setTimeout(() => {
+      emit('pulse://settings', settings);
+      if (patch.DockerEnabled) emit('pulse://containers', recording.containers);
+      if (patch.AgentLogsEnabled) emit('pulse://agents', recording.agents);
+    }, 0);
+    return settings;
+  },
+  set_startup: (a) => (startup = { enabled: !!a.enabled, otherProgram: null }),
+  audio_sessions: () => recording.audio,
+  set_audio: () => null,
+  bluetooth_devices: () => recording.bluetooth,
+  wake_report: () => recording.wake,
+  pick_project_folder: () => 'C:\\src\\docs-site',
+  reveal_path: () => null,
+  open_data_folder: () => null,
+  open_main: () => null,
+  flyout_ready: () => null,
+  hide_flyout: () => null,
+  close_to_tray: () => null,
+  quit_app: () => null,
+};
+
+export const transport: Transport = {
+  async invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+    calls.push({ cmd, args: args ? structuredClone(args) : undefined });
+    const h = handlers[cmd];
+    if (!h) throw `Unknown command ${cmd}`;
+    await Promise.resolve();
+    return structuredClone(h(args ?? {})) as T;
+  },
+  async listen<T>(event: string, handler: (payload: T) => void) {
+    const set = listeners.get(event) ?? new Set<Handler>();
+    set.add(handler as Handler);
+    listeners.set(event, set);
+    return () => set.delete(handler as Handler);
+  },
+};
+
+declare global {
+  interface Window {
+    __pulseMock: {
+      tick: () => void;
+      emit: (event: string, payload: unknown) => void;
+      calls: typeof calls;
+      frame: () => number;
+    };
+  }
+}
+window.__pulseMock = { tick, emit, calls, frame: () => frame };
+if (!params.has('manual') && scenario !== 'blocked') setInterval(tick, 2000);

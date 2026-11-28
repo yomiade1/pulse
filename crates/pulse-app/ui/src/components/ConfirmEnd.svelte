@@ -1,0 +1,75 @@
+<script lang="ts">
+  // The confirmation for ending a process, in one place so its style can change later. Graceful close needs
+  // one confirmation in both styles. Force needs the exact process name typed ("typed", the 0.2.1 safety level)
+  // or a second explicit button press ("two-step", the prototype's design). The engine checks the name again.
+  import type { ConfirmStyle } from '../lib/types';
+  let {
+    name, mode, style, busy = false, onconfirm, oncancel,
+  }: {
+    name: string;
+    mode: 'graceful' | 'force';
+    style: ConfirmStyle;
+    busy?: boolean;
+    onconfirm: (confirmation: string | null) => void;
+    oncancel: () => void;
+  } = $props();
+  let typed = $state('');
+  let first = $state<HTMLElement>();
+  const id = `cf-${Math.random().toString(36).slice(2, 9)}`;
+  const needsTyping = $derived(mode === 'force' && style === 'typed');
+  const ok = $derived(!needsTyping || typed === name);
+  $effect(() => {
+    first?.focus();
+  });
+</script>
+
+<div
+  class="confirm"
+  role="alertdialog"
+  aria-labelledby="{id}-t"
+  aria-describedby="{id}-d"
+  tabindex="-1"
+  onkeydown={(e) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      oncancel();
+    }
+  }}
+>
+  {#if mode === 'graceful'}
+    <p id="{id}-t"><b>Ask {name} to close?</b></p>
+    <p id="{id}-d">Pulse asks its window to close, as if you clicked its close button. It may ask you to save your work.</p>
+  {:else}
+    <p id="{id}-t"><b>End {name} now?</b></p>
+    <p id="{id}-d">Unsaved work in it will be lost. Only this process ends; processes it started keep running. The attempt is recorded in the action log.</p>
+    {#if needsTyping}
+      <label for="{id}-i">Type <span class="mono">{name}</span> to confirm</label>
+      <input
+        id="{id}-i"
+        bind:this={first}
+        bind:value={typed}
+        autocomplete="off"
+        spellcheck="false"
+        aria-invalid={typed.length > 0 && !name.startsWith(typed)}
+        onkeydown={(e) => {
+          if (e.key === 'Enter' && ok && !busy) onconfirm(typed);
+        }}
+      />
+    {/if}
+  {/if}
+  <div class="actions">
+    {#if needsTyping}
+      <button type="button" class="btn" onclick={oncancel}>Keep running</button>
+    {:else}
+      <button type="button" class="btn" bind:this={first} onclick={oncancel}>Keep running</button>
+    {/if}
+    <button
+      type="button"
+      class="btn danger"
+      aria-disabled={!ok || busy}
+      onclick={() => {
+        if (ok && !busy) onconfirm(mode === 'force' ? (needsTyping ? typed : name) : null);
+      }}
+    >{mode === 'graceful' ? 'Close window' : `End ${name}`}</button>
+  </div>
+</div>
