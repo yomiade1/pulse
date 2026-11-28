@@ -8,7 +8,12 @@ public static class ErrorLog
     static readonly object gate = new();
     public static string PathName => System.IO.Path.Combine(DataPaths.Root, "error.log");
 
-    public static void Write(string context, Exception error)
+    public static void Write(string context, Exception error) => Append($"{DateTimeOffset.UtcNow:O} {context}{Environment.NewLine}{error}{Environment.NewLine}");
+
+    // Records a recovered condition that has no exception (for example, a quarantined file).
+    public static void Note(string message) => Append($"{DateTimeOffset.UtcNow:O} {message}{Environment.NewLine}");
+
+    static void Append(string text)
     {
         try
         {
@@ -17,7 +22,7 @@ public static class ErrorLog
                 Directory.CreateDirectory(DataPaths.Root);
                 if (File.Exists(PathName) && new FileInfo(PathName).Length > 1024 * 1024)
                     File.Move(PathName, PathName + ".1", true);
-                File.AppendAllText(PathName, $"{DateTimeOffset.UtcNow:O} {context}{Environment.NewLine}{error}{Environment.NewLine}");
+                File.AppendAllText(PathName, text);
             }
         }
         catch (Exception e)when (e is IOException or UnauthorizedAccessException)
