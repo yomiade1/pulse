@@ -321,3 +321,17 @@ Needs a code-signing certificate from you.
 - The process-action guard has its own test matrix and is ported last, with no behaviour change.
 - The current WPF app stays shippable until the replacement passes every gate.
 - Screenshot, accessibility and performance budgets run in CI on Windows.
+
+## Delivery sessions
+
+Decision (2026-11-28): Rust engine + Tauri 2 shell. Work runs in at most five separate sessions, each on its own branch cut from the previous one, coordinated from a manager session.
+
+| # | Session | Plan phases | Branch |
+|---|---|---|---|
+| 1 | Stabilise and build the regression net | 0 + 1 | `phase/1-stabilise` |
+| 2 | Rust engine, CLI and MCP | 2 | `phase/2-engine` |
+| 3 | Tauri interface from the prototype | 3 | `phase/3-interface` |
+| 4 | Features, installer, updates, enterprise policy | 4 + 5 | `phase/4-features` |
+| 5 | Repository cleanup and launch | cleanup | `phase/5-launch` |
+
+Scope change for session 1: because the WPF interface will be replaced, phase 0 fixes only defects whose logic carries into the Rust engine or that make 0.2.x unsafe to run (B2, B3, B9, B12, B13, S4, plus B8 if cheap). WPF-only interface rework (B1, B4–B7, B11, B14, B15, U1–U9) is not done in WPF; those findings are acceptance criteria for session 3.
