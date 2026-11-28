@@ -1,5 +1,17 @@
 # Validation record
 
+## 0.2.1 stabilisation (2026-11-28)
+
+Everything below was run by GitHub Actions on `windows-latest` (Windows 10.0.26100, an administrator runner account) in CI run [46176763285](https://github.com/yomiade1/pulse/actions/runs/46176763285) at commit `ca1f14f`. The unit suite was also run on Linux (Ubuntu 24.04, system SQLite) during development. Nothing here was run on a physical laptop or in an ordinary non-elevated desktop session.
+
+- `Build.ps1 -Test`: Release build with zero warnings and errors.
+  - `tests/Pulse.UnitTests`: 72 passed, 0 failed. Covers B3 partial app CPU, thresholds, CSV escaping, argument validation, staleness, bucket sizing, history aggregation on a temporary database (time weighting, hour split, clock gap, partial CPU coverage, batching until flush, retention), schema 2 to 3 migration with existing rows kept, newer-schema refusal, quarantine of a damaged file, settings recovery from `.bak` and to defaults, back-off, notice de-duplication and rate limit, bounded shutdown, every kill-guard rule in `docs/KILL-GUARD.md`, and the contract fixtures (operation table, every operation's reply shape in populated and placeholder states, all `errors.json` cases in-process, host-free MCP cases, validator detects added/removed/retyped fields).
+  - `tests/Pulse.Tests` (native integration): passed, including the new live host check. A real `MonitorHost` started with a damaged `history.db`, moved it to `history.db.corrupt-*`, raised the notice and recorded fresh history (B9). With integrations off the pipe did not exist and MCP returned an `isError` result; after enabling, every operation's reply over the pipe matched its fixture, the pipe-reachable error cases and MCP `running` cases passed, an idle client was dropped within the 2 s read deadline, and after disabling the pipe disappeared (S4). Host shutdown finished within its 3 s bound (B13).
+- Contract drift check: regenerating the derived fixtures produced no difference from the checked-in files.
+- `Build.ps1 -Publish` and `tests/Verify-Release.ps1`: packaged startup and clean shutdown, `snapshot`, `status`, process query, CSV, stdio MCP, wide/narrow/dark/flyout/inspector renders, isolated install, backed-up update and uninstall passed; no `error.log`. Spot check on the runner: 10.4 s elapsed, 0.80 CPU s (1.92% machine CPU), 104,673,280 sampled peak private bytes, 215,928,832 lifetime peak working set. A CI runner is not a reference machine; these figures are not comparable with the 0.2.0 laptop figures below. The evidence is kept as the `release-smoke` artifact for 14 days.
+
+Not verified: the B2 notice and the B13 forced exit in the interactive desktop (the notice path is covered only by the unit test of its gate; no test triggers a real UI fault or a hung provider), the settings recovery notice as shown on screen, behaviour after a real crash mid-flush (up to one minute of per-app history can be lost by design), and migration of a database written by a real 0.2.0 install (the test builds an equivalent schema 2 file). WPF interface findings (B1, B4–B7, B11, B14, B15, U1–U9) were intentionally not changed in this release.
+
 ## 0.2.0 hardening and features (2026-11-18)
 
 Executed on Windows 11 in an ordinary user session:
