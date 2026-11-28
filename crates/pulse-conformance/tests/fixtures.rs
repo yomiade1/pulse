@@ -350,7 +350,8 @@ fn core_operations_match_their_fixtures() {
     );
     let mut hot = samples::snapshot(None, 2.0, Some(99.0), None, None, false);
     hot.disk_free = samples::metric(Some(1.0), "bytes");
-    let messages = pulse_engine::thresholds::ThresholdMonitor::new().describe(Some(&hot));
+    let messages =
+        pulse_engine::thresholds::ThresholdMonitor::new().describe(Some(&hot), &Default::default());
     assert_eq!(messages.len(), 2);
     valid(
         Suite::open().check_data("insights", &json!(messages)),
