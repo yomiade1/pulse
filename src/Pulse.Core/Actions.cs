@@ -44,49 +44,83 @@ public static class Actions
         }
     }
 
-    static ActionAssessment Assess(ProcessRow row, Process p)
+    // Facts about the live process the guard rules are evaluated against. Null means "could not be determined".
+    // Gathered by Observe on Windows; constructed directly by tests and by other hosts checking the same rules.
+    public sealed record GuardFacts(int Pid, long StartTicks, int SelfPid, bool? Critical, string? ExecutablePath, bool ExecutableAccessDenied, bool SameUser, bool? HostsService, bool InRequestingAncestry, string? AncestryProblem, bool HasMainWindow, string WindowsDirectory);
+
+    // The kill-guard rules. Pure: the verdict depends only on the requested row and the observed facts.
+    // Every failed rule adds its reason; any reason blocks. Unknown facts block (fail closed).
+    public static ActionAssessment Evaluate(ProcessRow row, GuardFacts f)
     {
         var reasons = new List<string>();
-        bool blocked = false;
-        void Block(string reason)
-        {
-            blocked = true;
-            reasons.Add(reason);
-        }
+        if (f.StartTicks != row.Created)
+            reasons.Add("PID now identifies a different process instance");
+        if (f.Pid == f.SelfPid || f.Pid <= 4)
+            reasons.Add("The monitor and system processes are protected");
+        if (f.Critical is null)
+            reasons.Add("Critical-process status is unknown");
+        else if (f.Critical == true)
+            reasons.Add("Windows critical process");
+        if (f.ExecutableAccessDenied)
+            reasons.Add("Executable access denied");
+        else if (f.ExecutablePath is null)
+            reasons.Add("Executable identity unavailable");
+        else if (f.ExecutablePath.StartsWith(f.WindowsDirectory.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+            reasons.Add("Windows system executables are protected");
+        if (!f.SameUser)
+            reasons.Add("Other-user or unresolved process owner");
+        if (f.HostsService is null)
+            reasons.Add("Cannot establish whether this process hosts a Windows service");
+        else if (f.HostsService == true)
+            reasons.Add("Windows service process; manage it through Services");
+        if (f.InRequestingAncestry)
+            reasons.Add("The monitor's requesting process ancestry is protected");
+        if (f.AncestryProblem is { } problem)
+            reasons.Add(problem);
+        bool blocked = reasons.Count > 0;
+        if (!blocked)
+            reasons.Add("Unsaved work and impact on child processes are unknown. Human confirmation is required; force can lose data.");
+        return new(row.Pid, row.Created, blocked ? "blocked" : "human_review", reasons.ToArray(), !blocked && f.HasMainWindow, !blocked);
+    }
 
-        if (p.StartTime.ToUniversalTime().Ticks != row.Created)
-            Block("PID now identifies a different process instance");
-        if (p.Id == Environment.ProcessId || p.Id <= 4)
-            Block("The monitor and system processes are protected");
-        if (!IsProcessCritical(p.Handle, out bool critical))
-            Block("Critical-process status is unknown");
-        else if (critical)
-            Block("Windows critical process");
+    // Checks that need no live process: human confirmation is mandatory and force requires the exact typed name.
+    public static ActionResult? Precheck(ProcessRow row, bool force, bool humanConfirmed, string? confirmationName)
+    {
+        if (!humanConfirmed)
+            return new("refused", "Human confirmation is required; noninteractive bypass is not supported");
+        if (force && confirmationName != row.Name)
+            return new("refused", "Type the exact process name to confirm force termination");
+        return null;
+    }
+
+    static ActionAssessment Assess(ProcessRow row, Process p) => Evaluate(row, Observe(row, p));
+
+    static GuardFacts Observe(ProcessRow row, Process p)
+    {
+        bool? critical = IsProcessCritical(p.Handle, out bool isCritical) ? isCritical : null;
+        string? path = null;
+        bool denied = false;
         try
         {
-            string? path = p.MainModule?.FileName;
-            if (path is null)
-                Block("Executable identity unavailable");
-            else if (path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
-                Block("Windows system executables are protected");
+            path = p.MainModule?.FileName;
         }
         catch (Win32Exception)
         {
-            Block("Executable access denied");
+            denied = true;
         }
 
-        if (!SameUser(p))
-            Block("Other-user or unresolved process owner");
+        bool? service;
         try
         {
-            if (ServicePids().Contains(p.Id))
-                Block("Windows service process; manage it through Services");
+            service = ServicePids().Contains(p.Id);
         }
         catch (Win32Exception)
         {
-            Block("Cannot establish whether this process hosts a Windows service");
+            service = null;
         }
 
+        bool inAncestry = false;
+        string? ancestryProblem = null;
         try
         {
             using var self = Process.GetCurrentProcess();
@@ -100,12 +134,12 @@ public static class Actions
                 if (created > childCreated)
                     break;
                 if (pid == p.Id && created == row.Created)
-                    Block("The monitor's requesting process ancestry is protected");
+                    inAncestry = true;
                 childCreated = created;
                 int? parent = ProcessDetails.ParentId(ancestor);
                 if (parent is null)
                 {
-                    Block("Requesting ancestry cannot be verified");
+                    ancestryProblem = "Requesting ancestry cannot be verified";
                     break;
                 }
 
@@ -117,12 +151,10 @@ public static class Actions
         }
         catch (Exception e)when (e is Win32Exception or InvalidOperationException)
         {
-            Block("Requesting ancestry cannot be inspected");
+            ancestryProblem = "Requesting ancestry cannot be inspected";
         }
 
-        if (!blocked)
-            reasons.Add("Unsaved work and impact on child processes are unknown. Human confirmation is required; force can lose data.");
-        return new(row.Pid, row.Created, blocked ? "blocked" : "human_review", reasons.ToArray(), !blocked && p.MainWindowHandle != IntPtr.Zero, !blocked);
+        return new(p.Id, p.StartTime.ToUniversalTime().Ticks, Environment.ProcessId, critical, path, denied, SameUser(p), service, inAncestry, ancestryProblem, p.MainWindowHandle != IntPtr.Zero, Environment.GetFolderPath(Environment.SpecialFolder.Windows));
     }
 
     static bool SameUser(Process p)
@@ -181,10 +213,8 @@ public static class Actions
 
     public static ActionResult Execute(ProcessRow row, bool force, bool humanConfirmed, string? confirmationName = null)
     {
-        if (!humanConfirmed)
-            return new("refused", "Human confirmation is required; noninteractive bypass is not supported");
-        if (force && confirmationName != row.Name)
-            return new("refused", "Type the exact process name to confirm force termination");
+        if (Precheck(row, force, humanConfirmed, confirmationName) is { } refused)
+            return refused;
         try
         {
             using var p = Process.GetProcessById(row.Pid);
