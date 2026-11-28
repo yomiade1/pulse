@@ -251,3 +251,23 @@ test('matching projects by working folder is opt-in and locked by command-line p
   await open(page, 'settings', { query: 'scenario=managed' });
   await expect(page.getByRole('switch', { name: /Also match by working folder/ })).toBeDisabled();
 });
+
+test('agent sessions show running and idle; containers show CPU, memory and Compose projects', async ({ page }) => {
+  await open(page, 'agents');
+  await page.getByRole('button', { name: 'Turn on agent sessions' }).click();
+  const sessions = page.getByRole('region', { name: 'Agent sessions' });
+  await expect(sessions.getByText('Running', { exact: true })).toBeVisible();
+  await expect(sessions.getByText('Idle', { exact: true })).toBeVisible();
+  await expect(page.locator('main h1 + p, main .sub').first()).toContainText('1 running · 1 idle');
+  await audit(page, 'agents with state');
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Containers' }).click();
+  await page.getByRole('button', { name: 'Turn on Docker containers' }).click();
+  const compose = page.getByRole('region', { name: 'Compose projects' });
+  await expect(compose.getByText('web-app')).toBeVisible();
+  await expect(compose.getByText('2 of 2 running')).toBeVisible();
+  const row = page.getByRole('table', { name: 'Containers' }).locator('tbody tr').filter({ hasText: 'web-app-db' });
+  await expect(row).toContainText('web-app / db');
+  await expect(row).toContainText('1.8%');
+  await expect(row).toContainText('182 MB of 8 GB');
+  await audit(page, 'containers with stats');
+});

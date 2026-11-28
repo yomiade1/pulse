@@ -327,3 +327,99 @@ mod tests {
         let _ = std::fs::remove_dir_all(home);
     }
 }
+
+/// Program names of agent command-line tools whose working folder may be read to match sessions.
+pub const AGENT_PROGRAMS: [&str; 4] = ["claude.exe", "codex.exe", "claude", "codex"];
+
+/// A session counts as running while its log changed within this many seconds and an agent process works in
+/// its folder; with the process but a quiet log it is idle.
+pub const ACTIVE_SECONDS: f64 = 120.0;
+
+pub const RUNNING: &str = "running";
+pub const IDLE: &str = "idle";
+pub const NOT_RUNNING: &str = "not running";
+pub const UNREADABLE: &str = "unknown (agent processes could not be matched to folders)";
+
+/// Whether a process is an agent command-line tool (by program name).
+pub fn is_agent_program(name: &str) -> bool {
+    AGENT_PROGRAMS.iter().any(|p| p.eq_ignore_ascii_case(name))
+}
+
+/// Sets each session's state from the working folders of running agent processes (`None` when the folders
+/// could not be read). Only the newest session per folder can be running or idle; older ones are not running.
+pub fn classify(sessions: &mut [AgentSession], agent_folders: Option<&[String]>, now: Timestamp) {
+    let Some(folders) = agent_folders else {
+        for s in sessions.iter_mut() {
+            s.state = UNREADABLE.into();
+        }
+        return;
+    };
+    let norm = |p: &str| p.trim_end_matches(['\\', '/']).to_lowercase();
+    let mut newest: HashMap<String, Timestamp> = HashMap::new();
+    for s in sessions.iter() {
+        if let Some(p) = &s.project {
+            let e = newest.entry(norm(p)).or_insert(s.modified);
+            if s.modified > *e {
+                *e = s.modified;
+            }
+        }
+    }
+    let live: HashSet<String> = folders.iter().map(|f| norm(f)).collect();
+    for s in sessions.iter_mut() {
+        let Some(p) = s.project.as_deref().map(norm) else {
+            s.state = NOT_RUNNING.into();
+            continue;
+        };
+        let latest = newest.get(&p).is_some_and(|m| *m == s.modified);
+        s.state = if !live.contains(&p) || !latest {
+            NOT_RUNNING
+        } else if now.seconds_since(s.modified) <= ACTIVE_SECONDS {
+            RUNNING
+        } else {
+            IDLE
+        }
+        .into();
+    }
+}
+
+#[cfg(test)]
+mod state_tests {
+    use super::*;
+
+    fn session(id: &str, project: Option<&str>, age: f64, now: Timestamp) -> AgentSession {
+        AgentSession {
+            provider: "Claude".into(),
+            id: id.into(),
+            project: project.map(Into::into),
+            source: format!(r"C:\Users\a\.claude\projects\{id}.jsonl"),
+            modified: now.add_seconds(-age),
+            state: STATE.into(),
+            schema: "x".into(),
+        }
+    }
+
+    #[test]
+    fn running_idle_and_not_running() {
+        let now = crate::samples::at();
+        let mut s = vec![
+            session("a", Some(r"C:\code\web"), 30.0, now),
+            session("b", Some(r"C:\code\api\"), 3600.0, now),
+            session("c", Some(r"C:\code\docs"), 10.0, now),
+            session("old", Some(r"C:\code\web"), 7200.0, now),
+            session("none", None, 1.0, now),
+        ];
+        classify(
+            &mut s,
+            Some(&[r"c:\code\WEB".to_owned(), r"C:\code\api".to_owned()]),
+            now,
+        );
+        let states: Vec<&str> = s.iter().map(|x| x.state.as_str()).collect();
+        assert_eq!(
+            states,
+            [RUNNING, IDLE, NOT_RUNNING, NOT_RUNNING, NOT_RUNNING]
+        );
+        classify(&mut s, None, now);
+        assert!(s.iter().all(|x| x.state == UNREADABLE));
+        assert!(is_agent_program("Claude.exe") && !is_agent_program("node.exe"));
+    }
+}

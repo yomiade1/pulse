@@ -236,6 +236,19 @@ pub struct ContainerRow {
     pub state: String,
     pub status: String,
     pub ports: String,
+    /// Added in 1.0 (optional in the contract): Compose project and service from the labels.
+    #[serde(default)]
+    pub compose_project: Option<String>,
+    #[serde(default)]
+    pub compose_service: Option<String>,
+    /// Share of the whole machine from one stats sample; `null` when stopped or not read.
+    #[serde(default)]
+    pub cpu: Option<f64>,
+    /// Memory in use without file cache, and the limit, in bytes.
+    #[serde(default)]
+    pub memory: Option<i64>,
+    #[serde(default)]
+    pub memory_limit: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

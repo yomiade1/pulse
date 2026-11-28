@@ -7,6 +7,16 @@
 
   const on = $derived(!!app.settings?.AgentLogsEnabled);
   const inv = $derived(app.agents);
+  const STATE: Record<string, { label: string; tone: string }> = {
+    running: { label: 'Running', tone: 'ok' },
+    idle: { label: 'Idle', tone: 'warn' },
+    'not running': { label: 'Not running', tone: '' },
+  };
+  const stateOf = (s: string) => STATE[s] ?? { label: 'Unknown', tone: '' };
+  const counts = $derived({
+    running: (inv?.Sessions ?? []).filter((s) => s.State === 'running').length,
+    idle: (inv?.Sessions ?? []).filter((s) => s.State === 'idle').length,
+  });
   const sessions = $derived((inv?.Sessions ?? []).toSorted((a, b) => b.Modified.localeCompare(a.Modified)));
   async function enable() {
     const e = await app.configure({ AgentLogsEnabled: true });
@@ -14,7 +24,7 @@
   }
 </script>
 
-<ViewHead title="AI agents" sub="Coding-agent sessions found on this PC" />
+<ViewHead title="AI agents" sub={on && inv ? `${counts.running} running · ${counts.idle} idle · ${inv.Sessions.length} sessions found` : 'Coding-agent sessions found on this PC'} />
 
 {#if !on}
   <section class="panel">
@@ -30,6 +40,7 @@
         {#each sessions as a (a.Provider + a.Id)}
           <li class="row">
             <span class="chip">{a.Provider}</span>
+            <span class="chip {stateOf(a.State).tone}">{stateOf(a.State).label}</span>
             <div class="grow">
               <div class="t">{a.Project ?? 'No project folder recorded'}</div>
               <div class="d"><span class="mono">{a.Id}</span> · last written {ago(a.Modified)} ({dateTime(a.Modified)})</div>
@@ -40,7 +51,7 @@
     {:else}
       <p class="hint">{inv ? 'No agent sessions were found.' : 'Looking for agent sessions…'}</p>
     {/if}
-    <p class="hint">Pulse reads session metadata only, so it cannot tell whether an agent is working right now; a recent “last written” time is the best sign.</p>
+    <p class="hint">Running: a Claude Code or Codex process is working in the session’s folder and the session was written in the last two minutes. Idle: the process is there but the session has been quiet. Pulse reads only the working folder of those agent programs and session metadata, never prompts or responses.</p>
     {#if inv?.Issues.length}<p class="hint">{inv.Issues.join('; ')}</p>{/if}
   </section>
 {/if}

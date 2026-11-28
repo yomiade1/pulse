@@ -1006,7 +1006,34 @@ fn discovery_loop(s: &Shared) {
         });
         s.recovered("projects");
         let agents = settings.agent_logs_enabled.then(|| {
-            let inventory = scanner.read();
+            let mut inventory = scanner.read();
+            // Running/idle: the working folders of agent command-line processes (only those programs), unless
+            // policy turns command-line access off. Logged like other working-folder reads; not kept.
+            let folders = if read(&s.policy).disable_command_line_access.is_some() {
+                None
+            } else {
+                read(&s.current).map(|snapshot| {
+                    let mut folders = Vec::new();
+                    let mut reads = 0usize;
+                    for p in snapshot
+                        .processes
+                        .iter()
+                        .filter(|p| crate::agents::is_agent_program(&p.name))
+                        .take(64)
+                    {
+                        reads += 1;
+                        if let Some(d) = platform::read_working_directory(p) {
+                            folders.push(d);
+                        }
+                    }
+                    if reads > 0 {
+                        let entry = serde_json::json!({ "at": Timestamp::now(), "caller": "agents", "workingDirectoryReads": reads, "returned": false });
+                        let _ = crate::resilience::append_rotated(&s.store.root().join("command-line-access.jsonl"), &format!("{entry}\n"), 1024 * 1024);
+                    }
+                    folders
+                })
+            };
+            crate::agents::classify(&mut inventory.sessions, folders.as_deref(), Timestamp::now());
             s.recovered("agents");
             Arc::new(inventory)
         });

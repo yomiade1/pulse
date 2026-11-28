@@ -49,6 +49,41 @@
                 },
                 "Ports": {
                   "type": "string"
+                },
+                "ComposeProject": {
+                  "description": "Compose project from the container labels (added in 1.0; optional).",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ComposeService": {
+                  "description": "Compose service from the container labels (added in 1.0; optional).",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "Cpu": {
+                  "description": "CPU as a share of the whole machine from one stats sample (added in 1.0; optional); null when not running or not read.",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "Memory": {
+                  "description": "Memory in use without file cache, in bytes (added in 1.0; optional).",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "MemoryLimit": {
+                  "description": "Memory limit in bytes (added in 1.0; optional); null when unlimited or not read.",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
                 }
               },
               "required": [

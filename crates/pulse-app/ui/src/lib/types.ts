@@ -148,6 +148,12 @@ export interface ContainerRow {
   State: string;
   Status: string;
   Ports: string;
+  /** Added in 1.0 (optional). */
+  ComposeProject?: string | null;
+  ComposeService?: string | null;
+  Cpu?: number | null;
+  Memory?: number | null;
+  MemoryLimit?: number | null;
 }
 
 export interface ContainerInventory {

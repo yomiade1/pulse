@@ -9,6 +9,7 @@
 
 pub mod accounting;
 pub mod agents;
+pub mod containers;
 pub mod csv;
 pub mod engine;
 pub mod firewall;

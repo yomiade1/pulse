@@ -175,10 +175,10 @@ const projects = {
 const containers = {
   At: iso(T0),
   Rows: [
-    { Id: 'a1b2c3d4e5f6', Name: 'web-app-db', Image: 'postgres:17', State: 'running', Status: 'Up 3 hours', Ports: '0.0.0.0:5433->5432/tcp' },
-    { Id: 'b2c3d4e5f6a1', Name: 'web-app-redis', Image: 'redis:7.4', State: 'running', Status: 'Up 3 hours', Ports: '6379/tcp' },
-    { Id: 'c3d4e5f6a1b2', Name: 'api-worker', Image: 'api:dev', State: 'restarting', Status: 'Restarting (1) 12 seconds ago', Ports: '' },
-    { Id: 'd4e5f6a1b2c3', Name: 'mailhog', Image: 'mailhog/mailhog', State: 'exited', Status: 'Exited (0) 2 days ago', Ports: '' },
+    { Id: 'a1b2c3d4e5f6', Name: 'web-app-db', Image: 'postgres:17', State: 'running', Status: 'Up 3 hours', Ports: '0.0.0.0:5433->5432/tcp', ComposeProject: 'web-app', ComposeService: 'db', Cpu: 1.8, Memory: 182 * MB, MemoryLimit: 8 * GB },
+    { Id: 'b2c3d4e5f6a1', Name: 'web-app-redis', Image: 'redis:7.4', State: 'running', Status: 'Up 3 hours', Ports: '6379/tcp', ComposeProject: 'web-app', ComposeService: 'redis', Cpu: 0.3, Memory: 14 * MB, MemoryLimit: 8 * GB },
+    { Id: 'c3d4e5f6a1b2', Name: 'api-worker', Image: 'api:dev', State: 'restarting', Status: 'Restarting (1) 12 seconds ago', Ports: '', ComposeProject: 'api', ComposeService: 'worker', Cpu: null, Memory: null, MemoryLimit: null },
+    { Id: 'd4e5f6a1b2c3', Name: 'mailhog', Image: 'mailhog/mailhog', State: 'exited', Status: 'Exited (0) 2 days ago', Ports: '', ComposeProject: null, ComposeService: null, Cpu: null, Memory: null, MemoryLimit: null },
   ],
   Status: 'available',
   Total: 4,
@@ -189,8 +189,8 @@ const STATE = 'unknown (log metadata does not prove active work)';
 const agents = {
   At: iso(T0),
   Sessions: [
-    { Provider: 'Claude Code', Id: '7f3c2a10-5d4e-4b8a-9c21-0e6f5a3b2c11', Project: 'C:\\src\\web-app', Source: 'C:\\Users\\dev\\.claude\\projects\\web-app\\7f3c2a10.jsonl', Modified: iso(T0 - 12_000), State: STATE, Schema: 'claude-jsonl-v1' },
-    { Provider: 'Codex', Id: 'rollout-2026-11-28T06-02-11', Project: 'C:\\src\\api', Source: 'C:\\Users\\dev\\.codex\\sessions\\2026\\11\\28\\rollout.jsonl', Modified: iso(T0 - 3 * 3600_000), State: STATE, Schema: 'codex-jsonl-v1' },
+    { Provider: 'Claude Code', Id: '7f3c2a10-5d4e-4b8a-9c21-0e6f5a3b2c11', Project: 'C:\\src\\web-app', Source: 'C:\\Users\\dev\\.claude\\projects\\web-app\\7f3c2a10.jsonl', Modified: iso(T0 - 12_000), State: 'running', Schema: 'claude-jsonl-v1' },
+    { Provider: 'Codex', Id: 'rollout-2026-11-28T06-02-11', Project: 'C:\\src\\api', Source: 'C:\\Users\\dev\\.codex\\sessions\\2026\\11\\28\\rollout.jsonl', Modified: iso(T0 - 3 * 3600_000), State: 'idle', Schema: 'codex-jsonl-v1' },
   ],
   Issues: [],
 };

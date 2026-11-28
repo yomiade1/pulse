@@ -52,6 +52,11 @@ fn decode_chunked(mut body: &[u8]) -> Result<Vec<u8>, String> {
 
 /// One HTTP/1.1 GET over a fresh pipe connection, returning the JSON body.
 async fn get(path: &str) -> Result<serde_json::Value, String> {
+    get_owned(path.to_owned()).await
+}
+
+async fn get_owned(path: String) -> Result<serde_json::Value, String> {
+    let path = path.as_str();
     let mut pipe = ClientOptions::new().open(PIPE).map_err(|e| e.to_string())?;
     verify_owner(HANDLE(pipe.as_raw_handle()))?;
     pipe.write_all(format!("GET {path} HTTP/1.1\r\nHost: docker\r\nAccept: application/json\r\nConnection: close\r\n\r\n").as_bytes()).await.map_err(|e| e.to_string())?;
@@ -165,8 +170,14 @@ async fn read() -> Result<ContainerInventory, String> {
                     .to_string(),
                 text::RAW_JSON_LIMIT,
             ),
+            compose_project: crate::containers::compose(c).0,
+            compose_service: crate::containers::compose(c).1,
+            cpu: None,
+            memory: None,
+            memory_limit: None,
         });
     }
+    stats(&api, &mut rows).await;
     let total = all.len() as i32;
     Ok(ContainerInventory {
         at: Timestamp::now(),
@@ -182,8 +193,49 @@ async fn read() -> Result<ContainerInventory, String> {
     })
 }
 
+/// At most this many running containers get a stats sample per pass.
+const STATS_LIMIT: usize = 32;
+
+/// One stats sample per running container, concurrently, within 3 seconds; missing figures stay `null`.
+async fn stats(api: &str, rows: &mut [ContainerRow]) {
+    let mut set = tokio::task::JoinSet::new();
+    for (i, r) in rows
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.state == "running")
+        .take(STATS_LIMIT)
+    {
+        // Ids are hexadecimal; anything else is not queried.
+        if !r.id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            continue;
+        }
+        let path = format!("/v{api}/containers/{}/stats?stream=false", r.id);
+        set.spawn(async move { (i, get_owned(path).await) });
+    }
+    let deadline = tokio::time::sleep(Duration::from_secs(3));
+    tokio::pin!(deadline);
+    loop {
+        tokio::select! {
+            next = set.join_next() => match next {
+                Some(Ok((i, Ok(v)))) => {
+                    let (memory, limit) = crate::containers::memory(&v);
+                    rows[i].cpu = crate::containers::cpu_percent(&v);
+                    rows[i].memory = memory;
+                    rows[i].memory_limit = limit;
+                }
+                Some(_) => {}
+                None => break,
+            },
+            _ = &mut deadline => {
+                set.abort_all();
+                break;
+            }
+        }
+    }
+}
+
 pub async fn read_containers() -> ContainerInventory {
-    match tokio::time::timeout(Duration::from_secs(4), read()).await {
+    match tokio::time::timeout(Duration::from_secs(8), read()).await {
         Ok(Ok(inventory)) => inventory,
         Ok(Err(e)) => ContainerInventory {
             at: Timestamp::now(),
