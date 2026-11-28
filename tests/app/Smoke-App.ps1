@@ -41,6 +41,24 @@ public static class PulseWin {
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    public delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, IntPtr l);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+    // The visible top-level window of `pid` titled exactly `title` and larger than 200x200 (the app also owns
+    // small hidden helper windows: the tray, the event loop and the single-instance listener).
+    public static IntPtr Find(uint pid, string title) {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((h, l) => {
+            uint p; GetWindowThreadProcessId(h, out p);
+            if (p != pid || !IsWindowVisible(h)) return true;
+            var sb = new System.Text.StringBuilder(256); GetWindowText(h, sb, 256);
+            RECT r; GetWindowRect(h, out r);
+            if (sb.ToString() == title && r.Right - r.Left > 200 && r.Bottom - r.Top > 200) { found = h; return false; }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
     public static string Capture(IntPtr h, string printPath, string screenPath) {
         RECT r; GetWindowRect(h, out r);
         int w = Math.Max(1, r.Right - r.Left), ht = Math.Max(1, r.Bottom - r.Top);
@@ -137,7 +155,7 @@ $proc = Start-Process -FilePath $App -PassThru
 try {
     # Main window.
     $hwnd = [IntPtr]::Zero
-    for ($i = 0; $i -lt 60 -and $hwnd -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $proc.Refresh(); $hwnd = $proc.MainWindowHandle }
+    for ($i = 0; $i -lt 60 -and $hwnd -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $hwnd = [PulseWin]::Find([uint32]$proc.Id, 'Pulse') }
     if ($hwnd -eq [IntPtr]::Zero) { throw 'The main window did not appear within 30 seconds.' }
     $report.checks.windowOpened = $true
 
@@ -159,7 +177,10 @@ try {
 
     # Close the window: Pulse stays in the tray and its webview is destroyed.
     [void][PulseWin]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) # WM_CLOSE
-    for ($i = 0; $i -lt 40; $i++) { Start-Sleep -Milliseconds 500; $proc.Refresh(); if ($proc.MainWindowHandle -eq [IntPtr]::Zero) { break } }
+    $closed = $false
+    for ($i = 0; $i -lt 40; $i++) { Start-Sleep -Milliseconds 500; if ([PulseWin]::Find([uint32]$proc.Id, 'Pulse') -eq [IntPtr]::Zero) { $closed = $true; break } }
+    $report.checks.windowClosed = $closed
+    if (-not $closed) { throw 'The window did not close.' }
     if ($proc.HasExited) { throw 'Closing the window ended the app instead of hiding it to the tray.' }
     $webviews = 0
     for ($i = 0; $i -lt 30; $i++) {
@@ -173,6 +194,7 @@ try {
     if (-not $report.checks.engineSamplingWhileHidden) { throw 'No new snapshot while hidden to the tray.' }
 
     $hidden = Measure-Phase $proc.Id 'hidden to tray'
+    $report.measurements = @($open, $hidden)
 
     # A second launch with --quit asks the running instance to quit.
     $quitter = Start-Process -FilePath $App -ArgumentList '--quit' -PassThru
@@ -181,9 +203,9 @@ try {
     $report.checks.quitSeconds = [Math]::Round($clock.Elapsed.TotalSeconds, 2)
     $report.checks.quitCleanly = $exited -and $proc.ExitCode -eq 0
     [void]$quitter.WaitForExit(10000)
+    $report.checks.quitLauncherExitCode = if ($quitter.HasExited) { $quitter.ExitCode } else { 'still running' }
     if (-not $exited) { throw 'The app did not quit within 15 seconds of --quit.' }
     if ($proc.ExitCode -ne 0) { throw "The app exited with code $($proc.ExitCode)." }
-    $report.measurements = @($open, $hidden)
     $log = Join-Path $data 'error.log'
     $report.checks.errorLog = if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw } else { $null }
 }
