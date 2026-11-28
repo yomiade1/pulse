@@ -58,7 +58,11 @@ fn local_app_data() -> PathBuf {
     }
     if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
         let home = PathBuf::from(home);
-        return if cfg!(windows) { home.join("AppData").join("Local") } else { home.join(".local").join("share") };
+        return if cfg!(windows) {
+            home.join("AppData").join("Local")
+        } else {
+            home.join(".local").join("share")
+        };
     }
     std::env::temp_dir()
 }
@@ -130,9 +134,13 @@ impl SettingsStore {
             let _ = std::fs::remove_file(self.file());
         }
         let notice = if backup.is_some() {
-            format!("Settings could not be read ({failure}); restored the previous saved settings from settings.json.bak. The damaged file was kept as settings.json.damaged.")
+            format!(
+                "Settings could not be read ({failure}); restored the previous saved settings from settings.json.bak. The damaged file was kept as settings.json.damaged."
+            )
         } else {
-            format!("Settings could not be read ({failure}) and no usable backup exists; default settings are in use. The damaged file was kept as settings.json.damaged.")
+            format!(
+                "Settings could not be read ({failure}) and no usable backup exists; default settings are in use. The damaged file was kept as settings.json.damaged."
+            )
         };
         (backup.unwrap_or_default(), Some(notice))
     }
@@ -182,7 +190,10 @@ mod tests {
         assert!(notice.is_none());
         assert!(s.integrations && s.alerts && s.redact_command_lines);
         assert_eq!(s.interval_seconds, 5);
-        assert_eq!(s.project_roots.as_deref(), Some(&[r"C:\code".to_owned()][..]));
+        assert_eq!(
+            s.project_roots.as_deref(),
+            Some(&[r"C:\code".to_owned()][..])
+        );
         assert_eq!(s.theme, "Dark");
     }
 
@@ -197,27 +208,55 @@ mod tests {
     #[test]
     fn save_and_load_round_trip_and_keep_a_backup() {
         let store = SettingsStore::new(temp_root("settings"));
-        let first = Settings { integrations: true, interval_seconds: 5, project_roots: Some(vec![r"C:\code".into()]), ..Settings::default() };
+        let first = Settings {
+            integrations: true,
+            interval_seconds: 5,
+            project_roots: Some(vec![r"C:\code".into()]),
+            ..Settings::default()
+        };
         store.save(&first).unwrap();
-        store.save(&Settings { interval_seconds: 3, ..first.clone() }).unwrap();
+        store
+            .save(&Settings {
+                interval_seconds: 3,
+                ..first.clone()
+            })
+            .unwrap();
         let (loaded, notice) = store.load();
         assert_eq!(loaded.interval_seconds, 3);
         assert!(loaded.integrations);
         assert!(notice.is_none());
-        let bak: Settings = serde_json::from_str(&std::fs::read_to_string(store.root().join("settings.json.bak")).unwrap()).unwrap();
+        let bak: Settings = serde_json::from_str(
+            &std::fs::read_to_string(store.root().join("settings.json.bak")).unwrap(),
+        )
+        .unwrap();
         assert_eq!(bak.interval_seconds, 5);
     }
 
     #[test]
     fn damaged_file_falls_back_to_backup() {
         let store = SettingsStore::new(temp_root("settings"));
-        store.save(&Settings { integrations: true, retention_days: 30, ..Settings::default() }).unwrap();
-        store.save(&Settings { integrations: true, retention_days: 31, ..Settings::default() }).unwrap();
+        store
+            .save(&Settings {
+                integrations: true,
+                retention_days: 30,
+                ..Settings::default()
+            })
+            .unwrap();
+        store
+            .save(&Settings {
+                integrations: true,
+                retention_days: 31,
+                ..Settings::default()
+            })
+            .unwrap();
         std::fs::write(store.file(), "{\"Integrations\":tr").unwrap();
         let (loaded, notice) = store.load();
         assert_eq!(loaded.retention_days, 30);
         assert!(notice.unwrap().contains("settings.json.bak"));
-        assert_eq!(std::fs::read_to_string(store.root().join("settings.json.damaged")).unwrap(), "{\"Integrations\":tr");
+        assert_eq!(
+            std::fs::read_to_string(store.root().join("settings.json.damaged")).unwrap(),
+            "{\"Integrations\":tr"
+        );
         let (again, second) = store.load();
         assert_eq!(again.retention_days, 30);
         assert!(second.is_none());
@@ -226,12 +265,30 @@ mod tests {
     #[test]
     fn save_after_recovery_does_not_overwrite_the_backup_with_damage() {
         let store = SettingsStore::new(temp_root("settings"));
-        store.save(&Settings { retention_days: 30, ..Settings::default() }).unwrap();
-        store.save(&Settings { retention_days: 31, ..Settings::default() }).unwrap();
+        store
+            .save(&Settings {
+                retention_days: 30,
+                ..Settings::default()
+            })
+            .unwrap();
+        store
+            .save(&Settings {
+                retention_days: 31,
+                ..Settings::default()
+            })
+            .unwrap();
         std::fs::write(store.file(), "garbage").unwrap();
         store.load();
-        store.save(&Settings { retention_days: 40, ..Settings::default() }).unwrap();
-        let bak: Settings = serde_json::from_str(&std::fs::read_to_string(store.root().join("settings.json.bak")).unwrap()).unwrap();
+        store
+            .save(&Settings {
+                retention_days: 40,
+                ..Settings::default()
+            })
+            .unwrap();
+        let bak: Settings = serde_json::from_str(
+            &std::fs::read_to_string(store.root().join("settings.json.bak")).unwrap(),
+        )
+        .unwrap();
         assert_eq!(bak.retention_days, 30);
     }
 

@@ -24,7 +24,12 @@ fn string_field<'a>(value: &'a serde_json::Value, key: &str) -> Option<&'a str> 
 }
 
 /// Parses one log line. `None` unless it is a supported metadata record with a non-empty id.
-pub fn metadata(provider: &str, line: &str, source: &str, modified: Timestamp) -> Option<AgentSession> {
+pub fn metadata(
+    provider: &str,
+    line: &str,
+    source: &str,
+    modified: Timestamp,
+) -> Option<AgentSession> {
     if line.trim().is_empty() {
         return None;
     }
@@ -38,9 +43,17 @@ pub fn metadata(provider: &str, line: &str, source: &str, modified: Timestamp) -
                 return None;
             }
             let payload = root.get("payload").filter(|p| p.is_object())?;
-            (string_field(payload, "id"), string_field(payload, "cwd"), "Codex session_meta payload; metadata only")
+            (
+                string_field(payload, "id"),
+                string_field(payload, "cwd"),
+                "Codex session_meta payload; metadata only",
+            )
         }
-        "Claude" => (string_field(&root, "sessionId"), string_field(&root, "cwd"), "Claude JSONL sessionId/cwd metadata only"),
+        "Claude" => (
+            string_field(&root, "sessionId"),
+            string_field(&root, "cwd"),
+            "Claude JSONL sessionId/cwd metadata only",
+        ),
         _ => return None,
     };
     let id = id.filter(|i| !i.is_empty())?;
@@ -97,7 +110,10 @@ impl AgentScanner {
 
     /// Reads the default locations under the user's profile.
     pub fn read(&mut self) -> AgentInventory {
-        let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_default();
+        let home = std::env::var_os("USERPROFILE")
+            .or_else(|| std::env::var_os("HOME"))
+            .map(PathBuf::from)
+            .unwrap_or_default();
         self.read_from(&home)
     }
 
@@ -105,7 +121,10 @@ impl AgentScanner {
         let mut rows = Vec::new();
         let mut issues = Vec::new();
         let mut seen_files = HashSet::new();
-        for (provider, root) in [("Codex", home.join(".codex").join("sessions")), ("Claude", home.join(".claude").join("projects"))] {
+        for (provider, root) in [
+            ("Codex", home.join(".codex").join("sessions")),
+            ("Claude", home.join(".claude").join("projects")),
+        ] {
             if !root.is_dir() {
                 continue;
             }
@@ -127,14 +146,24 @@ impl AgentScanner {
                 };
                 let mut subdirs = Vec::new();
                 for entry in entries.flatten() {
-                    let Ok(meta) = entry.metadata().or_else(|_| std::fs::symlink_metadata(entry.path())) else { continue };
+                    let Ok(meta) = entry
+                        .metadata()
+                        .or_else(|_| std::fs::symlink_metadata(entry.path()))
+                    else {
+                        continue;
+                    };
                     if is_link(&meta) {
                         continue;
                     }
                     let path = entry.path();
                     if meta.is_dir() {
                         subdirs.push(path);
-                    } else if meta.is_file() && path.extension().is_some_and(|x| x.eq_ignore_ascii_case("jsonl")) && files.len() < MAX_FILES {
+                    } else if meta.is_file()
+                        && path
+                            .extension()
+                            .is_some_and(|x| x.eq_ignore_ascii_case("jsonl"))
+                        && files.len() < MAX_FILES
+                    {
                         files.push((path, meta));
                     }
                 }
@@ -148,27 +177,50 @@ impl AgentScanner {
                 }
             }
             if !queue.is_empty() && (visited >= MAX_DIRECTORIES || files.len() >= MAX_FILES) {
-                issues.push(format!("{provider}: scan truncated by directory/file bound"));
+                issues.push(format!(
+                    "{provider}: scan truncated by directory/file bound"
+                ));
             }
             if files.len() > EXAMINED {
-                issues.push(format!("{provider}: only newest {EXAMINED} of {} candidate logs examined", files.len()));
+                issues.push(format!(
+                    "{provider}: only newest {EXAMINED} of {} candidate logs examined",
+                    files.len()
+                ));
             }
-            files.sort_by_key(|(_, m)| std::cmp::Reverse(m.modified().unwrap_or(SystemTime::UNIX_EPOCH)));
+            files.sort_by_key(|(_, m)| {
+                std::cmp::Reverse(m.modified().unwrap_or(SystemTime::UNIX_EPOCH))
+            });
             for (path, meta) in files.into_iter().take(EXAMINED) {
                 seen_files.insert(path.clone());
                 let modified = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
                 let length = meta.len();
-                let cached = self.cache.get(&path).filter(|c| c.length == length && c.modified == modified).cloned();
+                let cached = self
+                    .cache
+                    .get(&path)
+                    .filter(|c| c.length == length && c.modified == modified)
+                    .cloned();
                 let session = match cached {
                     Some(c) => c.session,
                     None => {
                         self.reads += 1;
                         let source = path.to_string_lossy().into_owned();
-                        let stamp = Timestamp::from_datetime(chrono::DateTime::<chrono::Utc>::from(modified));
+                        let stamp = Timestamp::from_datetime(
+                            chrono::DateTime::<chrono::Utc>::from(modified),
+                        );
                         match read_prefix(&path) {
                             Ok(text) => {
-                                let session = text.split('\n').take(PREFIX_LINES).find_map(|line| metadata(provider, line, &source, stamp));
-                                self.cache.insert(path.clone(), Cached { length, modified, session: session.clone() });
+                                let session = text
+                                    .split('\n')
+                                    .take(PREFIX_LINES)
+                                    .find_map(|line| metadata(provider, line, &source, stamp));
+                                self.cache.insert(
+                                    path.clone(),
+                                    Cached {
+                                        length,
+                                        modified,
+                                        session: session.clone(),
+                                    },
+                                );
                                 session
                             }
                             Err(e) => {
@@ -188,7 +240,11 @@ impl AgentScanner {
         self.cache.retain(|p, _| seen_files.contains(p));
         let mut unique = HashSet::new();
         rows.retain(|r: &AgentSession| unique.insert((r.provider.clone(), r.id.clone())));
-        AgentInventory { at: Timestamp::now(), sessions: rows, issues }
+        AgentInventory {
+            at: Timestamp::now(),
+            sessions: rows,
+            issues,
+        }
     }
 }
 
@@ -199,7 +255,13 @@ mod tests {
     #[test]
     fn codex_metadata_has_provenance_and_unknown_state() {
         let at = Timestamp::now();
-        let valid = metadata("Codex", r#"{"type":"session_meta","payload":{"id":"fixture","cwd":"C:\\demo"}}"#, "fixture.jsonl", at).unwrap();
+        let valid = metadata(
+            "Codex",
+            r#"{"type":"session_meta","payload":{"id":"fixture","cwd":"C:\\demo"}}"#,
+            "fixture.jsonl",
+            at,
+        )
+        .unwrap();
         assert_eq!(valid.id, "fixture");
         assert_eq!(valid.source, "fixture.jsonl");
         assert_eq!(valid.project.as_deref(), Some(r"C:\demo"));
@@ -209,7 +271,14 @@ mod tests {
     #[test]
     fn malformed_or_unknown_schemas_are_rejected() {
         let at = Timestamp::now();
-        for line in ["[]", "{", r#"{"type":42}"#, r#"{"type":"session_meta","payload":[]}"#, r#"{"type":"session_meta","payload":{"id":42}}"#, r#"{"type":"session_meta","payload":{"id":""}}"#] {
+        for line in [
+            "[]",
+            "{",
+            r#"{"type":42}"#,
+            r#"{"type":"session_meta","payload":[]}"#,
+            r#"{"type":"session_meta","payload":{"id":42}}"#,
+            r#"{"type":"session_meta","payload":{"id":""}}"#,
+        ] {
             assert!(metadata("Codex", line, "fixture", at).is_none(), "{line}");
         }
         assert!(metadata("Claude", r#"{"sessionId":"s1","cwd":"/x"}"#, "f", at).is_some());
@@ -218,7 +287,13 @@ mod tests {
 
     #[test]
     fn untrusted_fields_are_cleaned() {
-        let s = metadata("Claude", "{\"sessionId\":\"a\\u001b[2Jb\",\"cwd\":\"C:\\\\x\\u202ey\"}", "f", Timestamp::now()).unwrap();
+        let s = metadata(
+            "Claude",
+            "{\"sessionId\":\"a\\u001b[2Jb\",\"cwd\":\"C:\\\\x\\u202ey\"}",
+            "f",
+            Timestamp::now(),
+        )
+        .unwrap();
         assert_eq!(s.id, "a[2Jb");
         assert_eq!(s.project.as_deref(), Some(r"C:\xy"));
     }
@@ -228,7 +303,11 @@ mod tests {
         let home = crate::settings::temp_root("agents");
         let dir = home.join(".claude").join("projects").join("demo");
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("a.jsonl"), "{\"sessionId\":\"one\",\"cwd\":\"C:\\\\a\"}\n").unwrap();
+        std::fs::write(
+            dir.join("a.jsonl"),
+            "{\"sessionId\":\"one\",\"cwd\":\"C:\\\\a\"}\n",
+        )
+        .unwrap();
         std::fs::write(dir.join("b.jsonl"), "not json\n").unwrap();
         let mut scanner = AgentScanner::new();
         let first = scanner.read_from(&home);
@@ -239,7 +318,11 @@ mod tests {
         assert_eq!(second.sessions, first.sessions);
         assert_eq!(second.issues.len(), 1);
         assert_eq!(scanner.reads, 2, "cache hit for both files");
-        std::fs::write(dir.join("a.jsonl"), "{\"sessionId\":\"two\",\"cwd\":\"C:\\\\a\"}\n{}\n").unwrap();
+        std::fs::write(
+            dir.join("a.jsonl"),
+            "{\"sessionId\":\"two\",\"cwd\":\"C:\\\\a\"}\n{}\n",
+        )
+        .unwrap();
         let third = scanner.read_from(&home);
         assert_eq!(scanner.reads, 3, "changed file read again");
         assert_eq!(third.sessions[0].id, "two");

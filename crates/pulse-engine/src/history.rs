@@ -34,7 +34,11 @@ pub struct HistoryError {
 
 impl HistoryError {
     fn new(message: impl Into<String>, code: i32) -> Self {
-        Self { message: message.into(), code, newer: false }
+        Self {
+            message: message.into(),
+            code,
+            newer: false,
+        }
     }
 
     /// SQLITE_CORRUPT (11) or SQLITE_NOTADB (26).
@@ -113,21 +117,42 @@ impl History {
     }
 
     fn open(path: &Path, read_only: bool) -> Result<Self> {
-        let flags = if read_only { OpenFlags::SQLITE_OPEN_READ_ONLY } else { OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE };
+        let flags = if read_only {
+            OpenFlags::SQLITE_OPEN_READ_ONLY
+        } else {
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE
+        };
         let db = Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
         db.busy_timeout(Duration::from_secs(1))?;
         let version: i32 = db.query_row("PRAGMA user_version;", [], |r| r.get(0))?;
         if version > SCHEMA_VERSION {
-            return Err(HistoryError { message: format!("History schema {version} is newer than this application ({SCHEMA_VERSION})"), code: 1, newer: true });
+            return Err(HistoryError {
+                message: format!(
+                    "History schema {version} is newer than this application ({SCHEMA_VERSION})"
+                ),
+                code: 1,
+                newer: true,
+            });
         }
-        let mut h = Self { db, writer: !read_only, schema: version, writes: 0, last_flush: Instant::now(), pending: HashMap::new(), flush_interval: Duration::from_secs(60) };
+        let mut h = Self {
+            db,
+            writer: !read_only,
+            schema: version,
+            writes: 0,
+            last_flush: Instant::now(),
+            pending: HashMap::new(),
+            flush_interval: Duration::from_secs(60),
+        };
         if read_only {
             return Ok(h);
         }
         // A damaged file is detected up front so the host can quarantine it instead of failing on every sample.
         let check: String = h.db.query_row("PRAGMA quick_check(1);", [], |r| r.get(0))?;
         if check != "ok" {
-            return Err(HistoryError::new("History database failed its integrity check", 11));
+            return Err(HistoryError::new(
+                "History database failed its integrity check",
+                11,
+            ));
         }
         // WAL with synchronous=NORMAL stays crash-consistent and avoids an fsync on every sample.
         h.db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")?;
@@ -139,8 +164,14 @@ impl History {
     /// Applies each pending step in its own transaction, so an interrupted upgrade resumes at the last completed version.
     fn migrate(&mut self, from: i32) -> Result<()> {
         for version in from.max(0)..SCHEMA_VERSION {
-            let tx = self.db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-            tx.execute_batch(&format!("{} PRAGMA user_version={};", MIGRATIONS[version as usize], version + 1))?;
+            let tx = self
+                .db
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            tx.execute_batch(&format!(
+                "{} PRAGMA user_version={};",
+                MIGRATIONS[version as usize],
+                version + 1
+            ))?;
             tx.commit()?;
         }
         Ok(())
@@ -180,7 +211,8 @@ impl History {
         if !self.writer {
             return Err(HistoryError::new("History reader cannot append", 1));
         }
-        let valid = !s.wall_clock_discontinuity && s.interval > 0.0 && s.interval <= MAX_INTERVAL_SECONDS;
+        let valid =
+            !s.wall_clock_discontinuity && s.interval > 0.0 && s.interval <= MAX_INTERVAL_SECONDS;
         if valid {
             // Split intervals at UTC hour boundaries; wall-clock gaps have no invented coverage.
             let mut start = s.at.add_seconds(-s.interval);
@@ -193,7 +225,11 @@ impl History {
                 let seconds = end.seconds_since(start);
                 for a in &s.apps {
                     let usage = self.pending.entry((hour, a.identity.clone())).or_default();
-                    let private = if a.memory_unavailable == 0 { a.private_bytes.map(|b| b as f64) } else { None };
+                    let private = if a.memory_unavailable == 0 {
+                        a.private_bytes.map(|b| b as f64)
+                    } else {
+                        None
+                    };
                     usage.name = a.name.clone();
                     usage.cpu_sum += a.cpu.unwrap_or(0.0) * seconds;
                     usage.cpu_observed += if a.cpu.is_some() { seconds } else { 0.0 };
@@ -208,7 +244,9 @@ impl History {
         let flush = self.last_flush.elapsed() >= self.flush_interval || self.pending.len() > 20_000;
         let prune = self.writes.is_multiple_of(30);
         self.writes += 1;
-        let tx = self.db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let tx = self
+            .db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         tx.prepare_cached(INSERT_READING)?.execute(params![
             s.at.unix_millis(),
             finite(s.cpu.value),
@@ -221,7 +259,9 @@ impl History {
             Self::write_pending(&tx, &self.pending)?;
         }
         if prune {
-            let cutoff = s.at.add_seconds(-(days.clamp(1, 90) as f64) * 86_400.0).unix_millis();
+            let cutoff =
+                s.at.add_seconds(-(days.clamp(1, 90) as f64) * 86_400.0)
+                    .unix_millis();
             tx.execute_batch(&format!("DELETE FROM readings WHERE at IN (SELECT at FROM readings WHERE at<{cutoff} LIMIT 2000);DELETE FROM app_hours WHERE hour<{};", cutoff / 3_600_000))?;
         }
         tx.commit()?;
@@ -232,10 +272,22 @@ impl History {
         Ok(())
     }
 
-    fn write_pending(tx: &rusqlite::Transaction<'_>, pending: &HashMap<(i64, String), AppUsage>) -> Result<()> {
+    fn write_pending(
+        tx: &rusqlite::Transaction<'_>,
+        pending: &HashMap<(i64, String), AppUsage>,
+    ) -> Result<()> {
         let mut statement = tx.prepare_cached(UPSERT_APP)?;
         for ((hour, identity), u) in pending {
-            statement.execute(params![hour, identity, u.name, finite(Some(u.cpu_sum)), finite(Some(u.cpu_observed)), finite(Some(u.memory_sum)), finite(Some(u.memory_observed)), finite(Some(u.cpu_partial))])?;
+            statement.execute(params![
+                hour,
+                identity,
+                u.name,
+                finite(Some(u.cpu_sum)),
+                finite(Some(u.cpu_observed)),
+                finite(Some(u.memory_sum)),
+                finite(Some(u.memory_observed)),
+                finite(Some(u.cpu_partial))
+            ])?;
         }
         Ok(())
     }
@@ -245,7 +297,9 @@ impl History {
         if !self.writer || self.pending.is_empty() {
             return Ok(());
         }
-        let tx = self.db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let tx = self
+            .db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         Self::write_pending(&tx, &self.pending)?;
         tx.commit()?;
         self.pending.clear();
@@ -261,14 +315,26 @@ impl History {
         );
         let mut statement = self.db.prepare(&sql)?;
         let rows = statement.query_map([], |r| {
-            Ok(HistoryPoint { at: r.get(0)?, cpu: r.get(1)?, memory: r.get(2)?, download: r.get(3)?, upload: r.get(4)?, observed_seconds: r.get::<_, Option<f64>>(5)?.unwrap_or(0.0) })
+            Ok(HistoryPoint {
+                at: r.get(0)?,
+                cpu: r.get(1)?,
+                memory: r.get(2)?,
+                download: r.get(3)?,
+                upload: r.get(4)?,
+                observed_seconds: r.get::<_, Option<f64>>(5)?.unwrap_or(0.0),
+            })
         })?;
-        rows.collect::<std::result::Result<_, _>>().map_err(Into::into)
+        rows.collect::<std::result::Result<_, _>>()
+            .map_err(Into::into)
     }
 
     pub fn read_apps(&mut self, since: Timestamp, limit: i32) -> Result<Vec<AppHistory>> {
         self.flush()?;
-        let partial = if self.schema >= 3 { "SUM(cpu_partial)" } else { "0" };
+        let partial = if self.schema >= 3 {
+            "SUM(cpu_partial)"
+        } else {
+            "0"
+        };
         let sql = format!(
             "SELECT identity,name,SUM(cpu_sum)/NULLIF(SUM(cpu_observed),0),SUM(memory_sum)/NULLIF(SUM(observed),0),SUM(observed),SUM(cpu_observed),{partial} FROM app_hours WHERE hour>={} GROUP BY identity ORDER BY SUM(cpu_sum) DESC LIMIT {};",
             since.unix_seconds().div_euclid(3600),
@@ -286,7 +352,8 @@ impl History {
                 cpu_partial_seconds: r.get::<_, Option<f64>>(6)?.unwrap_or(0.0),
             })
         })?;
-        rows.collect::<std::result::Result<_, _>>().map_err(Into::into)
+        rows.collect::<std::result::Result<_, _>>()
+            .map_err(Into::into)
     }
 }
 
@@ -302,7 +369,11 @@ pub fn quarantine(path: &Path) -> Result<PathBuf> {
     let stamp = chrono::Utc::now().format("%Y%m%d%H%M%S").to_string();
     let name = |i: u32| {
         let mut p = path.as_os_str().to_owned();
-        p.push(if i == 0 { format!(".corrupt-{stamp}") } else { format!(".corrupt-{stamp}-{i}") });
+        p.push(if i == 0 {
+            format!(".corrupt-{stamp}")
+        } else {
+            format!(".corrupt-{stamp}-{i}")
+        });
         PathBuf::from(p)
     };
     let mut i = 0;
@@ -340,7 +411,16 @@ mod tests {
     }
 
     fn app(cpu: Option<f64>, memory: Option<i64>, cpu_unavailable: i32) -> AppRow {
-        AppRow { identity: r"C:\O'Reilly\app.exe".into(), name: "fixture".into(), cpu, private_bytes: memory, processes: 1 + cpu_unavailable, memory_unavailable: 0, cpu_unavailable, cpu_partial: cpu.is_some() && cpu_unavailable > 0 }
+        AppRow {
+            identity: r"C:\O'Reilly\app.exe".into(),
+            name: "fixture".into(),
+            cpu,
+            private_bytes: memory,
+            processes: 1 + cpu_unavailable,
+            memory_unavailable: 0,
+            cpu_unavailable,
+            cpu_partial: cpu.is_some() && cpu_unavailable > 0,
+        }
     }
 
     fn writer(path: &Path, flush: Duration) -> History {
@@ -350,7 +430,14 @@ mod tests {
     }
 
     fn snap(offset: f64, interval: f64, apps: Vec<AppRow>) -> Snapshot {
-        samples::snapshot(Some(samples::at().add_seconds(offset)), interval, Some(12.5), Some(apps), None, false)
+        samples::snapshot(
+            Some(samples::at().add_seconds(offset)),
+            interval,
+            Some(12.5),
+            Some(apps),
+            None,
+            false,
+        )
     }
 
     fn minute_ago() -> Timestamp {
@@ -358,15 +445,20 @@ mod tests {
     }
 
     fn user_version(path: &Path) -> i32 {
-        Connection::open(path).unwrap().query_row("PRAGMA user_version;", [], |r| r.get(0)).unwrap()
+        Connection::open(path)
+            .unwrap()
+            .query_row("PRAGMA user_version;", [], |r| r.get(0))
+            .unwrap()
     }
 
     #[test]
     fn app_averages_are_time_weighted() {
         let path = db();
         let mut h = writer(&path, Duration::ZERO);
-        h.append(&snap(0.0, 2.0, vec![app(Some(20.0), Some(100), 0)]), 90).unwrap();
-        h.append(&snap(4.0, 4.0, vec![app(Some(60.0), Some(200), 0)]), 90).unwrap();
+        h.append(&snap(0.0, 2.0, vec![app(Some(20.0), Some(100), 0)]), 90)
+            .unwrap();
+        h.append(&snap(4.0, 4.0, vec![app(Some(60.0), Some(200), 0)]), 90)
+            .unwrap();
         let all = h.read_apps(minute_ago(), 1000).unwrap();
         assert_eq!(all.len(), 1);
         assert!((all[0].average_cpu.unwrap() - 46.6666666667).abs() < 1e-6);
@@ -378,21 +470,38 @@ mod tests {
     fn intervals_split_at_utc_hour_boundaries() {
         let path = db();
         let mut h = writer(&path, Duration::ZERO);
-        h.append(&snap(0.0, 2.0, vec![app(Some(20.0), Some(100), 0)]), 90).unwrap();
-        h.append(&snap(4.0, 4.0, vec![app(Some(60.0), Some(200), 0)]), 90).unwrap();
-        assert!((h.read_apps(samples::at(), 1000).unwrap()[0].average_cpu.unwrap() - 52.0).abs() < 1e-6);
+        h.append(&snap(0.0, 2.0, vec![app(Some(20.0), Some(100), 0)]), 90)
+            .unwrap();
+        h.append(&snap(4.0, 4.0, vec![app(Some(60.0), Some(200), 0)]), 90)
+            .unwrap();
+        assert!(
+            (h.read_apps(samples::at(), 1000).unwrap()[0]
+                .average_cpu
+                .unwrap()
+                - 52.0)
+                .abs()
+                < 1e-6
+        );
     }
 
     #[test]
     fn clock_discontinuity_adds_no_coverage() {
         let path = db();
         let mut h = writer(&path, Duration::ZERO);
-        h.append(&snap(0.0, 2.0, vec![app(Some(20.0), Some(100), 0)]), 90).unwrap();
+        h.append(&snap(0.0, 2.0, vec![app(Some(20.0), Some(100), 0)]), 90)
+            .unwrap();
         let mut gap = snap(10.0, 2.0, vec![app(Some(20.0), Some(100), 0)]);
         gap.wall_clock_discontinuity = true;
         h.append(&gap, 90).unwrap();
-        assert!((h.read_apps(minute_ago(), 1000).unwrap()[0].cpu_observed_seconds - 2.0).abs() < 1e-9);
-        let system: f64 = h.read_system(minute_ago(), 1).unwrap().iter().map(|p| p.observed_seconds).sum();
+        assert!(
+            (h.read_apps(minute_ago(), 1000).unwrap()[0].cpu_observed_seconds - 2.0).abs() < 1e-9
+        );
+        let system: f64 = h
+            .read_system(minute_ago(), 1)
+            .unwrap()
+            .iter()
+            .map(|p| p.observed_seconds)
+            .sum();
         assert!((system - 2.0).abs() < 1e-9);
     }
 
@@ -400,21 +509,35 @@ mod tests {
     fn partial_cpu_is_recorded_honestly() {
         let path = db();
         let mut h = writer(&path, Duration::ZERO);
-        h.append(&snap(10.0, 2.0, vec![app(Some(10.0), Some(100), 1)]), 90).unwrap();
-        h.append(&snap(12.0, 2.0, vec![app(Some(30.0), Some(100), 0)]), 90).unwrap();
+        h.append(&snap(10.0, 2.0, vec![app(Some(10.0), Some(100), 1)]), 90)
+            .unwrap();
+        h.append(&snap(12.0, 2.0, vec![app(Some(30.0), Some(100), 0)]), 90)
+            .unwrap();
         let a = &h.read_apps(minute_ago(), 1000).unwrap()[0];
         assert!((a.cpu_observed_seconds - 4.0).abs() < 1e-9);
         assert!((a.cpu_partial_seconds - 2.0).abs() < 1e-9);
         assert!((a.average_cpu.unwrap() - 20.0).abs() < 1e-9);
-        h.append(&snap(14.0, 2.0, vec![app(None, Some(100), 1)]), 90).unwrap();
-        assert!((h.read_apps(minute_ago(), 1000).unwrap()[0].cpu_observed_seconds - 4.0).abs() < 1e-9);
+        h.append(&snap(14.0, 2.0, vec![app(None, Some(100), 1)]), 90)
+            .unwrap();
+        assert!(
+            (h.read_apps(minute_ago(), 1000).unwrap()[0].cpu_observed_seconds - 4.0).abs() < 1e-9
+        );
     }
 
     #[test]
     fn system_buckets_are_time_weighted() {
         let path = db();
         let mut h = writer(&path, Duration::ZERO);
-        let mk = |offset: f64, interval: f64, cpu: Option<f64>| samples::snapshot(Some(samples::at().add_seconds(offset)), interval, cpu, None, None, false);
+        let mk = |offset: f64, interval: f64, cpu: Option<f64>| {
+            samples::snapshot(
+                Some(samples::at().add_seconds(offset)),
+                interval,
+                cpu,
+                None,
+                None,
+                false,
+            )
+        };
         h.append(&mk(10.0, 2.0, Some(10.0)), 90).unwrap();
         h.append(&mk(16.0, 6.0, Some(50.0)), 90).unwrap();
         h.append(&mk(18.0, 2.0, None), 90).unwrap();
@@ -438,16 +561,39 @@ mod tests {
         {
             let mut h = writer(&path, Duration::from_secs(3600));
             for i in 0..5 {
-                h.append(&snap(10.0 + 2.0 * i as f64, 2.0, vec![app(Some(10.0), Some(100), 0)]), 90).unwrap();
+                h.append(
+                    &snap(
+                        10.0 + 2.0 * i as f64,
+                        2.0,
+                        vec![app(Some(10.0), Some(100), 0)],
+                    ),
+                    90,
+                )
+                .unwrap();
             }
             assert_eq!(h.pending_apps(), 1, "one pending row per app and hour");
             let mut reader = History::open_reader(&path).unwrap().unwrap();
-            assert!(reader.read_apps(minute_ago(), 1000).unwrap().is_empty(), "nothing written before the flush");
-            let system: f64 = reader.read_system(minute_ago(), 1).unwrap().iter().map(|p| p.observed_seconds).sum();
-            assert!((system - 10.0).abs() < 1e-9, "system readings are written each sample");
+            assert!(
+                reader.read_apps(minute_ago(), 1000).unwrap().is_empty(),
+                "nothing written before the flush"
+            );
+            let system: f64 = reader
+                .read_system(minute_ago(), 1)
+                .unwrap()
+                .iter()
+                .map(|p| p.observed_seconds)
+                .sum();
+            assert!(
+                (system - 10.0).abs() < 1e-9,
+                "system readings are written each sample"
+            );
         }
         let mut after = History::open_reader(&path).unwrap().unwrap();
-        assert!((after.read_apps(minute_ago(), 1000).unwrap()[0].cpu_observed_seconds - 10.0).abs() < 1e-9, "drop flushes pending usage");
+        assert!(
+            (after.read_apps(minute_ago(), 1000).unwrap()[0].cpu_observed_seconds - 10.0).abs()
+                < 1e-9,
+            "drop flushes pending usage"
+        );
     }
 
     #[test]
@@ -488,17 +634,30 @@ mod tests {
             .execute_batch(&format!("{} {} {} PRAGMA user_version=3; INSERT INTO app_hours VALUES({hour},'X','old',100,10,0,0,4); INSERT INTO readings VALUES({},50,1,2,3,2);", MIGRATIONS[0], MIGRATIONS[1], MIGRATIONS[2], samples::at().unix_millis() - 1000))
             .unwrap();
         let mut h = writer(&path, Duration::ZERO);
-        h.append(&snap(0.0, 2.0, vec![app(Some(20.0), Some(100), 0)]), 90).unwrap();
+        h.append(&snap(0.0, 2.0, vec![app(Some(20.0), Some(100), 0)]), 90)
+            .unwrap();
         let apps = h.read_apps(minute_ago(), 1000).unwrap();
         assert_eq!(apps.len(), 2);
-        assert_eq!(apps.iter().find(|a| a.identity == "X").unwrap().cpu_partial_seconds, 4.0);
+        assert_eq!(
+            apps.iter()
+                .find(|a| a.identity == "X")
+                .unwrap()
+                .cpu_partial_seconds,
+            4.0
+        );
         assert_eq!(h.read_system(minute_ago(), 1).unwrap().len(), 1);
     }
 
     #[test]
     fn newer_schema_is_rejected_without_changes() {
         let path = db();
-        Connection::open(&path).unwrap().execute_batch(&format!("CREATE TABLE marker(x); PRAGMA user_version={};", SCHEMA_VERSION + 1)).unwrap();
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(&format!(
+                "CREATE TABLE marker(x); PRAGMA user_version={};",
+                SCHEMA_VERSION + 1
+            ))
+            .unwrap();
         let e = History::open_writer_direct(&path).err().unwrap();
         assert!(e.newer && !e.corrupt());
         assert_eq!(user_version(&path), SCHEMA_VERSION + 1);
@@ -511,7 +670,11 @@ mod tests {
         assert!(History::open_writer_direct(&path).err().unwrap().corrupt());
         let (mut h, quarantined) = History::open_writer(&path, Duration::ZERO).unwrap();
         let moved = quarantined.unwrap();
-        assert!(std::fs::read_to_string(&moved).unwrap().starts_with("this is not"));
+        assert!(
+            std::fs::read_to_string(&moved)
+                .unwrap()
+                .starts_with("this is not")
+        );
         h.append(&samples::default_snapshot(), 7).unwrap();
         assert_eq!(h.read_system(minute_ago(), 1).unwrap().len(), 1);
     }
@@ -520,14 +683,28 @@ mod tests {
     fn healthy_database_is_not_quarantined() {
         let path = db();
         drop(writer(&path, Duration::ZERO));
-        assert!(History::open_writer(&path, Duration::from_secs(60)).unwrap().1.is_none());
+        assert!(
+            History::open_writer(&path, Duration::from_secs(60))
+                .unwrap()
+                .1
+                .is_none()
+        );
     }
 
     #[test]
     fn retention_prunes_old_readings() {
         let path = db();
         let mut h = writer(&path, Duration::ZERO);
-        let mk = |offset: f64| samples::snapshot(Some(samples::at().add_seconds(offset)), 2.0, Some(1.0), None, None, false);
+        let mk = |offset: f64| {
+            samples::snapshot(
+                Some(samples::at().add_seconds(offset)),
+                2.0,
+                Some(1.0),
+                None,
+                None,
+                false,
+            )
+        };
         h.append(&mk(-10.0 * 86400.0), 7).unwrap();
         h.append(&mk(0.0), 7).unwrap();
         for i in 1..30 {
@@ -535,6 +712,13 @@ mod tests {
         }
         h.append(&mk(100.0), 7).unwrap();
         let cutoff = samples::at().add_seconds(-7.0 * 86400.0).unix_millis();
-        assert_eq!(h.read_system(samples::at().add_seconds(-30.0 * 86400.0), 1).unwrap().iter().filter(|p| p.at < cutoff).count(), 0);
+        assert_eq!(
+            h.read_system(samples::at().add_seconds(-30.0 * 86400.0), 1)
+                .unwrap()
+                .iter()
+                .filter(|p| p.at < cutoff)
+                .count(),
+            0
+        );
     }
 }

@@ -5,16 +5,26 @@
 
 use super::details::parent_pid;
 use super::{Owned, process, system};
-use crate::guard::{ANCESTRY_UNINSPECTABLE, ANCESTRY_UNVERIFIED, GuardFacts, evaluate, uninspectable};
+use crate::guard::{
+    ANCESTRY_UNINSPECTABLE, ANCESTRY_UNVERIFIED, GuardFacts, evaluate, uninspectable,
+};
 use crate::model::{ActionAssessment, ActionResult, ProcessRow};
 use crate::settings::SettingsStore;
 use crate::time::Timestamp;
 use std::collections::HashSet;
 use windows::Win32::Foundation::{ERROR_INVALID_PARAMETER, HWND, LPARAM, WPARAM};
 use windows::Win32::System::ProcessStatus::GetModuleFileNameExW;
-use windows::Win32::System::Services::{CloseServiceHandle, ENUM_SERVICE_STATUS_PROCESSW, EnumServicesStatusExW, OpenSCManagerW, SC_ENUM_PROCESS_INFO, SC_MANAGER_ENUMERATE_SERVICE, SERVICE_STATE_ALL, SERVICE_WIN32};
-use windows::Win32::System::Threading::{GetCurrentProcessId, IsProcessCritical, PROCESS_ALL_ACCESS, TerminateProcess};
-use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_CLOSE};
+use windows::Win32::System::Services::{
+    CloseServiceHandle, ENUM_SERVICE_STATUS_PROCESSW, EnumServicesStatusExW, OpenSCManagerW,
+    SC_ENUM_PROCESS_INFO, SC_MANAGER_ENUMERATE_SERVICE, SERVICE_STATE_ALL, SERVICE_WIN32,
+};
+use windows::Win32::System::Threading::{
+    GetCurrentProcessId, IsProcessCritical, PROCESS_ALL_ACCESS, TerminateProcess,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsWindowVisible, PostMessageW,
+    WM_CLOSE,
+};
 use windows::core::{BOOL, PCWSTR};
 
 /// The "not running" message .NET gives for a PID that does not exist.
@@ -29,29 +39,64 @@ fn open_full(pid: i32) -> Result<Owned, String> {
     {
         return Err(not_running(pid));
     }
-    process::open(pid as u32, PROCESS_ALL_ACCESS).map_err(|e| if e.code() == ERROR_INVALID_PARAMETER.to_hresult() { not_running(pid) } else { super::message(&e) })
+    process::open(pid as u32, PROCESS_ALL_ACCESS).map_err(|e| {
+        if e.code() == ERROR_INVALID_PARAMETER.to_hresult() {
+            not_running(pid)
+        } else {
+            super::message(&e)
+        }
+    })
 }
 
 fn service_pids() -> Result<HashSet<u32>, ()> {
     // SAFETY: the manager handle is closed on every path; the buffer is sized from the first call and bounded.
     unsafe {
-        let manager = OpenSCManagerW(PCWSTR::null(), PCWSTR::null(), SC_MANAGER_ENUMERATE_SERVICE).map_err(|_| ())?;
+        let manager = OpenSCManagerW(PCWSTR::null(), PCWSTR::null(), SC_MANAGER_ENUMERATE_SERVICE)
+            .map_err(|_| ())?;
         let result = (|| {
             let (mut needed, mut count, mut resume) = (0u32, 0u32, 0u32);
-            let _ = EnumServicesStatusExW(manager, SC_ENUM_PROCESS_INFO, SERVICE_WIN32, SERVICE_STATE_ALL, None, &mut needed, &mut count, Some(&mut resume), PCWSTR::null());
+            let _ = EnumServicesStatusExW(
+                manager,
+                SC_ENUM_PROCESS_INFO,
+                SERVICE_WIN32,
+                SERVICE_STATE_ALL,
+                None,
+                &mut needed,
+                &mut count,
+                Some(&mut resume),
+                PCWSTR::null(),
+            );
             if needed == 0 || needed > 4 * 1024 * 1024 {
                 return Err(());
             }
             let mut buffer = vec![0u64; (needed as usize).div_ceil(8)];
-            let bytes = std::slice::from_raw_parts_mut(buffer.as_mut_ptr() as *mut u8, needed as usize);
+            let bytes =
+                std::slice::from_raw_parts_mut(buffer.as_mut_ptr() as *mut u8, needed as usize);
             resume = 0;
-            EnumServicesStatusExW(manager, SC_ENUM_PROCESS_INFO, SERVICE_WIN32, SERVICE_STATE_ALL, Some(bytes), &mut needed, &mut count, Some(&mut resume), PCWSTR::null()).map_err(|_| ())?;
+            EnumServicesStatusExW(
+                manager,
+                SC_ENUM_PROCESS_INFO,
+                SERVICE_WIN32,
+                SERVICE_STATE_ALL,
+                Some(bytes),
+                &mut needed,
+                &mut count,
+                Some(&mut resume),
+                PCWSTR::null(),
+            )
+            .map_err(|_| ())?;
             let entry = std::mem::size_of::<ENUM_SERVICE_STATUS_PROCESSW>();
             if resume != 0 || count as usize > buffer.len() * 8 / entry {
                 return Err(());
             }
-            let items = std::slice::from_raw_parts(buffer.as_ptr() as *const ENUM_SERVICE_STATUS_PROCESSW, count as usize);
-            Ok(items.iter().map(|s| s.ServiceStatusProcess.dwProcessId).collect())
+            let items = std::slice::from_raw_parts(
+                buffer.as_ptr() as *const ENUM_SERVICE_STATUS_PROCESSW,
+                count as usize,
+            );
+            Ok(items
+                .iter()
+                .map(|s| s.ServiceStatusProcess.dwProcessId)
+                .collect())
         })();
         let _ = CloseServiceHandle(manager);
         result
@@ -69,7 +114,9 @@ unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> BOOL {
         let search = &mut *(lparam.0 as *mut WindowSearch);
         let mut owner_pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut owner_pid));
-        let unowned = GetWindow(hwnd, GW_OWNER).map(|h| h.0.is_null()).unwrap_or(true);
+        let unowned = GetWindow(hwnd, GW_OWNER)
+            .map(|h| h.0.is_null())
+            .unwrap_or(true);
         if owner_pid == search.pid && unowned && IsWindowVisible(hwnd).as_bool() {
             search.found = Some(hwnd);
             return false.into();
@@ -88,14 +135,22 @@ fn main_window(pid: u32) -> Option<HWND> {
 
 fn observe(row: &ProcessRow, target: &Owned) -> Result<GuardFacts, String> {
     let pid = row.pid;
-    let start_ticks = process::times(target).map(|t| t.0).ok_or_else(|| "Process start time unavailable".to_owned())?;
+    let start_ticks = process::times(target)
+        .map(|t| t.0)
+        .ok_or_else(|| "Process start time unavailable".to_owned())?;
     let mut critical = BOOL(0);
     // SAFETY: out-pointer references a local.
-    let critical = unsafe { IsProcessCritical(target.0, &mut critical) }.ok().map(|_| critical.as_bool());
+    let critical = unsafe { IsProcessCritical(target.0, &mut critical) }
+        .ok()
+        .map(|_| critical.as_bool());
     let mut buffer = vec![0u16; 32768];
     // SAFETY: buffer is writable for its length.
     let n = unsafe { GetModuleFileNameExW(Some(target.0), None, &mut buffer) } as usize;
-    let (executable_path, executable_access_denied) = if n > 0 && n < buffer.len() { (Some(String::from_utf16_lossy(&buffer[..n])), false) } else { (None, true) };
+    let (executable_path, executable_access_denied) = if n > 0 && n < buffer.len() {
+        (Some(String::from_utf16_lossy(&buffer[..n])), false)
+    } else {
+        (None, true)
+    };
     let hosts_service = service_pids().ok().map(|pids| pids.contains(&(pid as u32)));
 
     // SAFETY: no preconditions.
@@ -142,7 +197,8 @@ fn observe(row: &ProcessRow, target: &Owned) -> Result<GuardFacts, String> {
         critical,
         executable_path,
         executable_access_denied,
-        same_user: super::token_user_sid(target.0).is_some_and(|sid| Some(sid) == super::current_user_sid()),
+        same_user: super::token_user_sid(target.0)
+            .is_some_and(|sid| Some(sid) == super::current_user_sid()),
         hosts_service,
         in_requesting_ancestry,
         ancestry_problem,
@@ -162,7 +218,11 @@ pub fn assess(row: &ProcessRow) -> ActionAssessment {
 }
 
 fn audit(store: &SettingsStore, value: serde_json::Value) -> std::io::Result<()> {
-    crate::resilience::append_rotated(&store.root().join("action-audit.jsonl"), &format!("{value}\n"), 1024 * 1024)
+    crate::resilience::append_rotated(
+        &store.root().join("action-audit.jsonl"),
+        &format!("{value}\n"),
+        1024 * 1024,
+    )
 }
 
 /// Re-assesses the live instance, audits the attempt and acts on the verified instance only (never its descendants).
@@ -176,7 +236,10 @@ pub fn execute(row: &ProcessRow, force: bool, store: &SettingsStore) -> ActionRe
         Err(message) => uninspectable(row, &message),
     };
     let request = if force { "force" } else { "graceful" };
-    if let Err(e) = audit(store, serde_json::json!({ "at": Timestamp::now(), "request": request, "Pid": row.pid, "Created": row.created, "assessment": assessment })) {
+    if let Err(e) = audit(
+        store,
+        serde_json::json!({ "at": Timestamp::now(), "request": request, "Pid": row.pid, "Created": row.created, "assessment": assessment }),
+    ) {
         return ActionResult::new("failed", e.to_string());
     }
     if assessment.verdict == "blocked" {
@@ -185,18 +248,32 @@ pub fn execute(row: &ProcessRow, force: bool, store: &SettingsStore) -> ActionRe
     let result = if force {
         // SAFETY: the handle has terminate access and identifies the verified instance.
         match unsafe { TerminateProcess(target.0, u32::MAX) } {
-            Ok(()) => ActionResult::new("requested", "Termination requested for the verified process instance only; descendants were not terminated."),
+            Ok(()) => ActionResult::new(
+                "requested",
+                "Termination requested for the verified process instance only; descendants were not terminated.",
+            ),
             Err(e) => return ActionResult::new("failed", super::message(&e)),
         }
     } else {
         // SAFETY: posting WM_CLOSE to a window has no memory preconditions.
-        match main_window(row.pid as u32).map(|w| unsafe { PostMessageW(Some(w), WM_CLOSE, WPARAM(0), LPARAM(0)) }) {
-            Some(Ok(())) => ActionResult::new("requested", "Window close requested. The app may prompt to save or refuse to close."),
+        match main_window(row.pid as u32)
+            .map(|w| unsafe { PostMessageW(Some(w), WM_CLOSE, WPARAM(0), LPARAM(0)) })
+        {
+            Some(Ok(())) => ActionResult::new(
+                "requested",
+                "Window close requested. The app may prompt to save or refuse to close.",
+            ),
             _ => ActionResult::new("no_window", "No closeable main window was found."),
         }
     };
-    if let Err(e) = audit(store, serde_json::json!({ "at": Timestamp::now(), "Pid": row.pid, "Created": row.created, "result": result })) {
-        return ActionResult::new("action_requested_audit_failed", format!("{} Audit result failed: {e}", result.message));
+    if let Err(e) = audit(
+        store,
+        serde_json::json!({ "at": Timestamp::now(), "Pid": row.pid, "Created": row.created, "result": result }),
+    ) {
+        return ActionResult::new(
+            "action_requested_audit_failed",
+            format!("{} Audit result failed: {e}", result.message),
+        );
     }
     result
 }

@@ -68,7 +68,9 @@ pub fn evaluate(row: &ProcessRow, f: &GuardFacts) -> ActionAssessment {
         reasons.push("Other-user or unresolved process owner".into());
     }
     match f.hosts_service {
-        None => reasons.push("Cannot establish whether this process hosts a Windows service".into()),
+        None => {
+            reasons.push("Cannot establish whether this process hosts a Windows service".into())
+        }
         Some(true) => reasons.push("Windows service process; manage it through Services".into()),
         Some(false) => {}
     }
@@ -106,12 +108,23 @@ pub fn uninspectable(row: &ProcessRow, message: &str) -> ActionAssessment {
 
 /// Checks that need no live process: human confirmation is mandatory and force needs the exact typed name
 /// (ordinal, case-sensitive, no trimming).
-pub fn precheck(row: &ProcessRow, force: bool, human_confirmed: bool, confirmation_name: Option<&str>) -> Option<ActionResult> {
+pub fn precheck(
+    row: &ProcessRow,
+    force: bool,
+    human_confirmed: bool,
+    confirmation_name: Option<&str>,
+) -> Option<ActionResult> {
     if !human_confirmed {
-        return Some(ActionResult::new("refused", "Human confirmation is required; noninteractive bypass is not supported"));
+        return Some(ActionResult::new(
+            "refused",
+            "Human confirmation is required; noninteractive bypass is not supported",
+        ));
     }
     if force && confirmation_name != Some(row.name.as_str()) {
-        return Some(ActionResult::new("refused", "Type the exact process name to confirm force termination"));
+        return Some(ActionResult::new(
+            "refused",
+            "Type the exact process name to confirm force termination",
+        ));
     }
     None
 }
@@ -162,7 +175,10 @@ mod tests {
         let a = evaluate(&row.unwrap_or_else(target), &facts);
         assert_eq!(a.verdict, "blocked", "{reason}");
         assert_eq!(a.reasons.join(" | "), reason);
-        assert!(!a.graceful_available && !a.force_available, "no action offered when blocked");
+        assert!(
+            !a.graceful_available && !a.force_available,
+            "no action offered when blocked"
+        );
     }
 
     #[test]
@@ -177,64 +193,206 @@ mod tests {
 
     #[test]
     fn windowless_app_offers_force_only() {
-        let a = evaluate(&target(), &GuardFacts { has_main_window: false, ..allowed() });
+        let a = evaluate(
+            &target(),
+            &GuardFacts {
+                has_main_window: false,
+                ..allowed()
+            },
+        );
         assert!(a.verdict == "human_review" && !a.graceful_available && a.force_available);
     }
 
     #[test]
     fn self_is_protected() {
-        blocked(GuardFacts { pid: SELF, ..allowed() }, "The monitor and system processes are protected", Some(ProcessRow { pid: SELF, ..target() }));
+        blocked(
+            GuardFacts {
+                pid: SELF,
+                ..allowed()
+            },
+            "The monitor and system processes are protected",
+            Some(ProcessRow {
+                pid: SELF,
+                ..target()
+            }),
+        );
     }
 
     #[test]
     fn system_pids_up_to_four() {
         for pid in [0, 4] {
-            blocked(GuardFacts { pid, ..allowed() }, "The monitor and system processes are protected", Some(ProcessRow { pid, ..target() }));
+            blocked(
+                GuardFacts { pid, ..allowed() },
+                "The monitor and system processes are protected",
+                Some(ProcessRow { pid, ..target() }),
+            );
         }
-        assert_eq!(evaluate(&ProcessRow { pid: 5, ..target() }, &GuardFacts { pid: 5, ..allowed() }).verdict, "human_review", "PID 5 is not special");
+        assert_eq!(
+            evaluate(
+                &ProcessRow { pid: 5, ..target() },
+                &GuardFacts {
+                    pid: 5,
+                    ..allowed()
+                }
+            )
+            .verdict,
+            "human_review",
+            "PID 5 is not special"
+        );
     }
 
     #[test]
     fn critical_process() {
-        blocked(GuardFacts { critical: Some(true), ..allowed() }, "Windows critical process", None);
-        blocked(GuardFacts { critical: None, ..allowed() }, "Critical-process status is unknown", None);
+        blocked(
+            GuardFacts {
+                critical: Some(true),
+                ..allowed()
+            },
+            "Windows critical process",
+            None,
+        );
+        blocked(
+            GuardFacts {
+                critical: None,
+                ..allowed()
+            },
+            "Critical-process status is unknown",
+            None,
+        );
     }
 
     #[test]
     fn windows_directory_executable() {
-        blocked(GuardFacts { executable_path: Some(r"C:\Windows\System32\notepad.exe".into()), ..allowed() }, "Windows system executables are protected", None);
-        blocked(GuardFacts { executable_path: Some(r"c:\windows\explorer.exe".into()), ..allowed() }, "Windows system executables are protected", None);
-        blocked(GuardFacts { executable_path: Some(r"C:\Windows\x.exe".into()), windows_directory: r"C:\Windows\".into(), ..allowed() }, "Windows system executables are protected", None);
-        assert_eq!(evaluate(&target(), &GuardFacts { executable_path: Some(r"C:\WindowsApps\x.exe".into()), ..allowed() }).verdict, "human_review", "prefix match is by directory");
+        blocked(
+            GuardFacts {
+                executable_path: Some(r"C:\Windows\System32\notepad.exe".into()),
+                ..allowed()
+            },
+            "Windows system executables are protected",
+            None,
+        );
+        blocked(
+            GuardFacts {
+                executable_path: Some(r"c:\windows\explorer.exe".into()),
+                ..allowed()
+            },
+            "Windows system executables are protected",
+            None,
+        );
+        blocked(
+            GuardFacts {
+                executable_path: Some(r"C:\Windows\x.exe".into()),
+                windows_directory: r"C:\Windows\".into(),
+                ..allowed()
+            },
+            "Windows system executables are protected",
+            None,
+        );
+        assert_eq!(
+            evaluate(
+                &target(),
+                &GuardFacts {
+                    executable_path: Some(r"C:\WindowsApps\x.exe".into()),
+                    ..allowed()
+                }
+            )
+            .verdict,
+            "human_review",
+            "prefix match is by directory"
+        );
     }
 
     #[test]
     fn unknown_or_denied_executable() {
-        blocked(GuardFacts { executable_path: None, ..allowed() }, "Executable identity unavailable", None);
-        blocked(GuardFacts { executable_path: None, executable_access_denied: true, ..allowed() }, "Executable access denied", None);
+        blocked(
+            GuardFacts {
+                executable_path: None,
+                ..allowed()
+            },
+            "Executable identity unavailable",
+            None,
+        );
+        blocked(
+            GuardFacts {
+                executable_path: None,
+                executable_access_denied: true,
+                ..allowed()
+            },
+            "Executable access denied",
+            None,
+        );
     }
 
     #[test]
     fn other_user() {
-        blocked(GuardFacts { same_user: false, ..allowed() }, "Other-user or unresolved process owner", None);
+        blocked(
+            GuardFacts {
+                same_user: false,
+                ..allowed()
+            },
+            "Other-user or unresolved process owner",
+            None,
+        );
     }
 
     #[test]
     fn service_host() {
-        blocked(GuardFacts { hosts_service: Some(true), ..allowed() }, "Windows service process; manage it through Services", None);
-        blocked(GuardFacts { hosts_service: None, ..allowed() }, "Cannot establish whether this process hosts a Windows service", None);
+        blocked(
+            GuardFacts {
+                hosts_service: Some(true),
+                ..allowed()
+            },
+            "Windows service process; manage it through Services",
+            None,
+        );
+        blocked(
+            GuardFacts {
+                hosts_service: None,
+                ..allowed()
+            },
+            "Cannot establish whether this process hosts a Windows service",
+            None,
+        );
     }
 
     #[test]
     fn requesting_ancestry() {
-        blocked(GuardFacts { in_requesting_ancestry: true, ..allowed() }, "The monitor's requesting process ancestry is protected", None);
-        blocked(GuardFacts { ancestry_problem: Some(ANCESTRY_UNVERIFIED.into()), ..allowed() }, ANCESTRY_UNVERIFIED, None);
-        blocked(GuardFacts { ancestry_problem: Some(ANCESTRY_UNINSPECTABLE.into()), ..allowed() }, ANCESTRY_UNINSPECTABLE, None);
+        blocked(
+            GuardFacts {
+                in_requesting_ancestry: true,
+                ..allowed()
+            },
+            "The monitor's requesting process ancestry is protected",
+            None,
+        );
+        blocked(
+            GuardFacts {
+                ancestry_problem: Some(ANCESTRY_UNVERIFIED.into()),
+                ..allowed()
+            },
+            ANCESTRY_UNVERIFIED,
+            None,
+        );
+        blocked(
+            GuardFacts {
+                ancestry_problem: Some(ANCESTRY_UNINSPECTABLE.into()),
+                ..allowed()
+            },
+            ANCESTRY_UNINSPECTABLE,
+            None,
+        );
     }
 
     #[test]
     fn pid_reuse() {
-        blocked(GuardFacts { start_ticks: target().created + 1, ..allowed() }, "PID now identifies a different process instance", None);
+        blocked(
+            GuardFacts {
+                start_ticks: target().created + 1,
+                ..allowed()
+            },
+            "PID now identifies a different process instance",
+            None,
+        );
     }
 
     #[test]
@@ -262,16 +420,34 @@ mod tests {
 
     #[test]
     fn human_confirmation_is_mandatory() {
-        assert_eq!(precheck(&target(), false, false, None).unwrap().status, "refused");
-        assert_eq!(precheck(&target(), true, false, Some("editor")).unwrap().status, "refused");
+        assert_eq!(
+            precheck(&target(), false, false, None).unwrap().status,
+            "refused"
+        );
+        assert_eq!(
+            precheck(&target(), true, false, Some("editor"))
+                .unwrap()
+                .status,
+            "refused"
+        );
         assert_eq!(precheck(&target(), false, true, None), None);
     }
 
     #[test]
     fn force_requires_the_exact_typed_name() {
         assert_eq!(precheck(&target(), true, true, Some("editor")), None);
-        for typed in [None, Some(""), Some("Editor"), Some("editor "), Some("edit")] {
-            assert_eq!(precheck(&target(), true, true, typed).unwrap().message, "Type the exact process name to confirm force termination", "{typed:?}");
+        for typed in [
+            None,
+            Some(""),
+            Some("Editor"),
+            Some("editor "),
+            Some("edit"),
+        ] {
+            assert_eq!(
+                precheck(&target(), true, true, typed).unwrap().message,
+                "Type the exact process name to confirm force termination",
+                "{typed:?}"
+            );
         }
     }
 
@@ -279,7 +455,10 @@ mod tests {
     fn uninspectable_blocks_with_one_reason() {
         let a = uninspectable(&target(), "Access is denied.");
         assert_eq!(a.verdict, "blocked");
-        assert_eq!(a.reasons, vec!["Process exited or cannot be inspected: Access is denied.".to_owned()]);
+        assert_eq!(
+            a.reasons,
+            vec!["Process exited or cannot be inspected: Access is denied.".to_owned()]
+        );
         assert!(!a.force_available && !a.graceful_available);
     }
 }

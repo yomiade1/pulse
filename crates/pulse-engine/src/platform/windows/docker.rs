@@ -20,16 +20,23 @@ fn verify_owner(handle: HANDLE) -> Result<(), String> {
     let me = super::current_user_sid();
     match owner {
         Some(o) if Some(&o) == me.as_ref() || o == "S-1-5-18" || o == "S-1-5-32-544" => Ok(()),
-        _ => Err("docker_engine pipe is owned by an unexpected account; refusing to read it".into()),
+        _ => {
+            Err("docker_engine pipe is owned by an unexpected account; refusing to read it".into())
+        }
     }
 }
 
 fn decode_chunked(mut body: &[u8]) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     loop {
-        let line_end = body.windows(2).position(|w| w == b"\r\n").ok_or("Malformed chunked response")?;
-        let size_text = std::str::from_utf8(&body[..line_end]).map_err(|_| "Malformed chunk size")?;
-        let size = usize::from_str_radix(size_text.split(';').next().unwrap_or("").trim(), 16).map_err(|_| "Malformed chunk size")?;
+        let line_end = body
+            .windows(2)
+            .position(|w| w == b"\r\n")
+            .ok_or("Malformed chunked response")?;
+        let size_text =
+            std::str::from_utf8(&body[..line_end]).map_err(|_| "Malformed chunk size")?;
+        let size = usize::from_str_radix(size_text.split(';').next().unwrap_or("").trim(), 16)
+            .map_err(|_| "Malformed chunk size")?;
         body = &body[line_end + 2..];
         if size == 0 {
             return Ok(out);
@@ -60,24 +67,43 @@ async fn get(path: &str) -> Result<serde_json::Value, String> {
         data.extend_from_slice(&buffer[..n]);
         if let Some(end) = data.windows(4).position(|w| w == b"\r\n\r\n") {
             let head = String::from_utf8_lossy(&data[..end]).to_ascii_lowercase();
-            if let Some(length) = head.lines().find_map(|l| l.strip_prefix("content-length:")).and_then(|v| v.trim().parse::<usize>().ok())
+            if let Some(length) = head
+                .lines()
+                .find_map(|l| l.strip_prefix("content-length:"))
+                .and_then(|v| v.trim().parse::<usize>().ok())
                 && data.len() >= end + 4 + length
             {
                 break;
             }
         }
     }
-    let end = data.windows(4).position(|w| w == b"\r\n\r\n").ok_or("Malformed Docker response")?;
+    let end = data
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .ok_or("Malformed Docker response")?;
     let head = String::from_utf8_lossy(&data[..end]).into_owned();
-    let status = head.split_whitespace().nth(1).and_then(|s| s.parse::<u16>().ok()).ok_or("Malformed Docker response")?;
+    let status = head
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse::<u16>().ok())
+        .ok_or("Malformed Docker response")?;
     if !(200..300).contains(&status) {
-        return Err(format!("Response status code does not indicate success: {status}"));
+        return Err(format!(
+            "Response status code does not indicate success: {status}"
+        ));
     }
     let lower = head.to_ascii_lowercase();
     let mut body = data[end + 4..].to_vec();
-    if lower.lines().any(|l| l.starts_with("transfer-encoding:") && l.contains("chunked")) {
+    if lower
+        .lines()
+        .any(|l| l.starts_with("transfer-encoding:") && l.contains("chunked"))
+    {
         body = decode_chunked(&body)?;
-    } else if let Some(length) = lower.lines().find_map(|l| l.strip_prefix("content-length:")).and_then(|v| v.trim().parse::<usize>().ok()) {
+    } else if let Some(length) = lower
+        .lines()
+        .find_map(|l| l.strip_prefix("content-length:"))
+        .and_then(|v| v.trim().parse::<usize>().ok())
+    {
         if length > LIMIT {
             return Err("Docker response exceeds 4 MiB limit".into());
         }
@@ -90,38 +116,87 @@ async fn get(path: &str) -> Result<serde_json::Value, String> {
 }
 
 fn string(value: &serde_json::Value, key: &str) -> Result<String, String> {
-    value.get(key).and_then(|v| v.as_str()).map(str::to_owned).ok_or_else(|| format!("The given key '{key}' was not present"))
+    value
+        .get(key)
+        .and_then(|v| v.as_str())
+        .map(str::to_owned)
+        .ok_or_else(|| format!("The given key '{key}' was not present"))
 }
 
 async fn read() -> Result<ContainerInventory, String> {
     let version = get("/version").await?;
     let api = string(&version, "ApiVersion")?;
-    let valid = api.split_once('.').is_some_and(|(major, minor)| major == "1" && (1..=3).contains(&minor.len()) && minor.bytes().all(|b| b.is_ascii_digit()));
+    let valid = api.split_once('.').is_some_and(|(major, minor)| {
+        major == "1" && (1..=3).contains(&minor.len()) && minor.bytes().all(|b| b.is_ascii_digit())
+    });
     if !valid {
-        return Ok(ContainerInventory { at: Timestamp::now(), rows: vec![], status: "Unsupported Docker API version".into(), total: None, omitted: None });
+        return Ok(ContainerInventory {
+            at: Timestamp::now(),
+            rows: vec![],
+            status: "Unsupported Docker API version".into(),
+            total: None,
+            omitted: None,
+        });
     }
     let data = get(&format!("/v{api}/containers/json?all=1")).await?;
     let all = data.as_array().ok_or("Expected a JSON array")?;
     let mut rows = Vec::new();
     for c in all.iter().take(1000) {
-        let names = c.get("Names").and_then(|n| n.as_array()).ok_or("The given key 'Names' was not present")?;
+        let names = c
+            .get("Names")
+            .and_then(|n| n.as_array())
+            .ok_or("The given key 'Names' was not present")?;
         rows.push(ContainerRow {
             id: text::field(&string(c, "Id")?),
-            name: text::field(&names.iter().filter_map(|n| n.as_str()).collect::<Vec<_>>().join(", ")),
+            name: text::field(
+                &names
+                    .iter()
+                    .filter_map(|n| n.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            ),
             image: text::field(&string(c, "Image")?),
             state: text::field(&string(c, "State")?),
             status: text::field(&string(c, "Status")?),
-            ports: text::clean(&c.get("Ports").ok_or("The given key 'Ports' was not present")?.to_string(), text::RAW_JSON_LIMIT),
+            ports: text::clean(
+                &c.get("Ports")
+                    .ok_or("The given key 'Ports' was not present")?
+                    .to_string(),
+                text::RAW_JSON_LIMIT,
+            ),
         });
     }
     let total = all.len() as i32;
-    Ok(ContainerInventory { at: Timestamp::now(), status: if total > 1000 { "partial: row limit reached" } else { "available" }.into(), omitted: Some((total - rows.len() as i32).max(0)), total: Some(total), rows })
+    Ok(ContainerInventory {
+        at: Timestamp::now(),
+        status: if total > 1000 {
+            "partial: row limit reached"
+        } else {
+            "available"
+        }
+        .into(),
+        omitted: Some((total - rows.len() as i32).max(0)),
+        total: Some(total),
+        rows,
+    })
 }
 
 pub async fn read_containers() -> ContainerInventory {
     match tokio::time::timeout(Duration::from_secs(4), read()).await {
         Ok(Ok(inventory)) => inventory,
-        Ok(Err(e)) => ContainerInventory { at: Timestamp::now(), rows: vec![], status: format!("Unavailable: {e}"), total: None, omitted: None },
-        Err(_) => ContainerInventory { at: Timestamp::now(), rows: vec![], status: "Unavailable: The operation was canceled.".into(), total: None, omitted: None },
+        Ok(Err(e)) => ContainerInventory {
+            at: Timestamp::now(),
+            rows: vec![],
+            status: format!("Unavailable: {e}"),
+            total: None,
+            omitted: None,
+        },
+        Err(_) => ContainerInventory {
+            at: Timestamp::now(),
+            rows: vec![],
+            status: "Unavailable: The operation was canceled.".into(),
+            total: None,
+            omitted: None,
+        },
     }
 }

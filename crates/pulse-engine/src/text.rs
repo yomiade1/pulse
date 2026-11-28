@@ -78,7 +78,10 @@ mod tests {
 
     #[test]
     fn strips_controls_and_invisible_characters() {
-        assert_eq!(clean("a\u{1b}[31mb\nc\u{202e}d\u{200b}e\u{e0041}", 100), "a[31mbcde");
+        assert_eq!(
+            clean("a\u{1b}[31mb\nc\u{202e}d\u{200b}e\u{e0041}", 100),
+            "a[31mbcde"
+        );
     }
 
     #[test]

@@ -29,7 +29,10 @@ pub fn process(pid: i32, path: Option<&str>) -> ProcessRow {
 }
 
 pub fn process_cpu(pid: i32, path: &str, cpu: Option<f64>) -> ProcessRow {
-    ProcessRow { cpu, ..process(pid, Some(path)) }
+    ProcessRow {
+        cpu,
+        ..process(pid, Some(path))
+    }
 }
 
 pub fn metric(value: Option<f64>, unit: &str) -> Metric {
@@ -37,7 +40,12 @@ pub fn metric(value: Option<f64>, unit: &str) -> Metric {
         value,
         unit: unit.into(),
         source: "fixture".into(),
-        status: if value.is_some() { "available" } else { "unavailable" }.into(),
+        status: if value.is_some() {
+            "available"
+        } else {
+            "unavailable"
+        }
+        .into(),
         measured_at: value.map(|_| at()),
     }
 }
@@ -45,11 +53,22 @@ pub fn metric(value: Option<f64>, unit: &str) -> Metric {
 pub fn default_processes() -> Vec<ProcessRow> {
     let mut no_memory = process(102, None);
     no_memory.private_bytes = None;
-    vec![process(100, Some(r"C:\Tools\app.exe")), process_cpu(101, r"C:\Tools\app.exe", None), no_memory]
+    vec![
+        process(100, Some(r"C:\Tools\app.exe")),
+        process_cpu(101, r"C:\Tools\app.exe", None),
+        no_memory,
+    ]
 }
 
 /// Builds a snapshot like the 0.2.1 `Samples.Snapshot` fixture.
-pub fn snapshot(at_: Option<Timestamp>, interval: f64, cpu: Option<f64>, apps: Option<Vec<AppRow>>, processes: Option<Vec<ProcessRow>>, discontinuity: bool) -> Snapshot {
+pub fn snapshot(
+    at_: Option<Timestamp>,
+    interval: f64,
+    cpu: Option<f64>,
+    apps: Option<Vec<AppRow>>,
+    processes: Option<Vec<ProcessRow>>,
+    discontinuity: bool,
+) -> Snapshot {
     let processes = processes.unwrap_or_else(default_processes);
     let apps = apps.unwrap_or_else(|| accounting::group(&processes));
     Snapshot {

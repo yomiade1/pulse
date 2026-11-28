@@ -73,12 +73,20 @@ pub fn group(rows: &[ProcessRow]) -> Vec<AppRow> {
             let members = &groups[&key];
             let cpu_known: Vec<f64> = members.iter().filter_map(|p| p.cpu).collect();
             let memory_known: Vec<i64> = members.iter().filter_map(|p| p.private_bytes).collect();
-            let cpu = if cpu_known.is_empty() { None } else { Some(cpu_known.iter().sum()) };
+            let cpu = if cpu_known.is_empty() {
+                None
+            } else {
+                Some(cpu_known.iter().sum())
+            };
             let cpu_unavailable = (members.len() - cpu_known.len()) as i32;
             AppRow {
                 name: members[0].name.clone(),
                 cpu,
-                private_bytes: if memory_known.is_empty() { None } else { Some(memory_known.iter().sum()) },
+                private_bytes: if memory_known.is_empty() {
+                    None
+                } else {
+                    Some(memory_known.iter().sum())
+                },
                 processes: members.len() as i32,
                 memory_unavailable: (members.len() - memory_known.len()) as i32,
                 cpu_unavailable,
@@ -121,7 +129,10 @@ mod tests {
 
     #[test]
     fn identity_uses_path_case_insensitively_or_isolates_unknown_paths() {
-        assert_eq!(identity(&samples::process(1, Some(r"c:\a.exe"))), r"C:\A.EXE");
+        assert_eq!(
+            identity(&samples::process(1, Some(r"c:\a.exe"))),
+            r"C:\A.EXE"
+        );
         let unknown = samples::process(7, None);
         assert_eq!(identity(&unknown), format!("unknown:7:{}", unknown.created));
     }
@@ -132,14 +143,34 @@ mod tests {
         a.created = 1;
         let mut b = samples::process(3, None);
         b.created = 2;
-        let groups = group(&[samples::process(1, Some(r"C:\a\app.exe")), samples::process(2, Some(r"C:\b\app.exe")), a, b]);
-        assert_eq!(groups.len(), 4, "display names and reused PIDs are not merged");
-        assert_eq!(group(&[samples::process(1, Some(r"C:\a.exe")), samples::process(2, Some(r"c:\A.exe"))]).len(), 1);
+        let groups = group(&[
+            samples::process(1, Some(r"C:\a\app.exe")),
+            samples::process(2, Some(r"C:\b\app.exe")),
+            a,
+            b,
+        ]);
+        assert_eq!(
+            groups.len(),
+            4,
+            "display names and reused PIDs are not merged"
+        );
+        assert_eq!(
+            group(&[
+                samples::process(1, Some(r"C:\a.exe")),
+                samples::process(2, Some(r"c:\A.exe"))
+            ])
+            .len(),
+            1
+        );
     }
 
     #[test]
     fn group_sums_known_cpu_and_flags_partial() {
-        let rows = [samples::process_cpu(1, r"C:\b.exe", Some(10.0)), samples::process_cpu(2, r"C:\b.exe", Some(5.5)), samples::process_cpu(3, r"C:\b.exe", None)];
+        let rows = [
+            samples::process_cpu(1, r"C:\b.exe", Some(10.0)),
+            samples::process_cpu(2, r"C:\b.exe", Some(5.5)),
+            samples::process_cpu(3, r"C:\b.exe", None),
+        ];
         let app = &group(&rows)[0];
         assert!((app.cpu.unwrap() - 15.5).abs() < 1e-9);
         assert_eq!(app.cpu_unavailable, 1);
@@ -149,7 +180,10 @@ mod tests {
 
     #[test]
     fn group_cpu_is_null_only_when_no_member_has_a_reading() {
-        let app = &group(&[samples::process_cpu(1, r"C:\b.exe", None), samples::process_cpu(2, r"C:\b.exe", None)])[0];
+        let app = &group(&[
+            samples::process_cpu(1, r"C:\b.exe", None),
+            samples::process_cpu(2, r"C:\b.exe", None),
+        ])[0];
         assert_eq!(app.cpu, None);
         assert_eq!(app.cpu_unavailable, 2);
         assert!(!app.cpu_partial);

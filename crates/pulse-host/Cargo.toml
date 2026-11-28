@@ -1,0 +1,18 @@
+[package]
+name = "pulse-host"
+description = "Headless Pulse host: runs the engine and serves the pipe protocol while integrations are enabled"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pulse-engine.workspace = true
+pulse-ipc.workspace = true
+
+[lints]
+workspace = true
+
+[target.'cfg(windows)'.dependencies.windows]
+workspace = true
+features = ["Win32_Foundation", "Win32_System_Console"]

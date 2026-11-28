@@ -1,8 +1,13 @@
 //! Per-app audio sessions on the default render device (Core Audio).
 
 use crate::model::AudioSession;
-use windows::Win32::Media::Audio::{IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator, eMultimedia, eRender};
-use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree};
+use windows::Win32::Media::Audio::{
+    IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator, ISimpleAudioVolume,
+    MMDeviceEnumerator, eMultimedia, eRender,
+};
+use windows::Win32::System::Com::{
+    CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
+};
 use windows::core::{GUID, Interface, PWSTR};
 
 /// Takes ownership of a COM-allocated string.
@@ -20,11 +25,14 @@ unsafe fn take(p: PWSTR) -> String {
     }
 }
 
-fn visit(mut action: impl FnMut(&IAudioSessionControl2, &ISimpleAudioVolume) -> windows::core::Result<bool>) -> windows::core::Result<()> {
+fn visit(
+    mut action: impl FnMut(&IAudioSessionControl2, &ISimpleAudioVolume) -> windows::core::Result<bool>,
+) -> windows::core::Result<()> {
     // SAFETY: COM calls on interfaces obtained from the enumerator; references are released on drop.
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        let enumerator: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        let enumerator: IMMDeviceEnumerator =
+            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
         let endpoint = enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
         let manager: IAudioSessionManager2 = endpoint.Activate(CLSCTX_ALL, None)?;
         let sessions = manager.GetSessionEnumerator()?;
@@ -54,9 +62,21 @@ pub fn audio_sessions() -> Result<Vec<AudioSession>, String> {
                     .ok()
                     .and_then(|h| super::process::image_path(&h))
                     .map(|p| super::process::stem(&p))
-                    .unwrap_or_else(|| if pid == 0 { "System sounds".into() } else { format!("Process {pid}") });
+                    .unwrap_or_else(|| {
+                        if pid == 0 {
+                            "System sounds".into()
+                        } else {
+                            format!("Process {pid}")
+                        }
+                    });
             }
-            rows.push(AudioSession { id: crate::text::field(&id), pid, name: crate::text::name(&name), volume: volume.GetMasterVolume()?, muted: volume.GetMute()?.as_bool() });
+            rows.push(AudioSession {
+                id: crate::text::field(&id),
+                pid,
+                name: crate::text::name(&name),
+                volume: volume.GetMasterVolume()?,
+                muted: volume.GetMute()?.as_bool(),
+            });
         }
         Ok(true)
     })
@@ -80,5 +100,9 @@ pub fn set_audio(instance_id: &str, level: f32, mute: bool) -> Result<(), String
         Ok(false)
     })
     .map_err(|e| super::message(&e))?;
-    if found { Ok(()) } else { Err("Audio session exited; refresh before retrying".into()) }
+    if found {
+        Ok(())
+    } else {
+        Err("Audio session exited; refresh before retrying".into())
+    }
 }

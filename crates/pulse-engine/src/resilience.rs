@@ -21,7 +21,12 @@ pub struct Backoff {
 
 impl Backoff {
     pub fn new(initial: Duration, maximum: Duration) -> Self {
-        Self { initial, maximum, due: None, failures: 0 }
+        Self {
+            initial,
+            maximum,
+            due: None,
+            failures: 0,
+        }
     }
 
     pub fn failures(&self) -> u32 {
@@ -82,14 +87,23 @@ impl Default for NoticeGate {
 
 impl NoticeGate {
     pub fn new(repeat: Duration, spacing: Duration) -> Self {
-        Self { repeat: repeat.as_secs_f64(), spacing: spacing.as_secs_f64(), inner: Mutex::new(GateState::default()) }
+        Self {
+            repeat: repeat.as_secs_f64(),
+            spacing: spacing.as_secs_f64(),
+            inner: Mutex::new(GateState::default()),
+        }
     }
 
     /// Returns `Some(suppressed_since_last_shown)` when the notice should be shown.
     pub fn admit(&self, key: &str, now: Timestamp) -> Option<u32> {
         let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        let repeated = g.shown.get(key).is_some_and(|at| now.seconds_since(*at) < self.repeat);
-        let crowded = g.last.is_some_and(|last| now.seconds_since(last) < self.spacing);
+        let repeated = g
+            .shown
+            .get(key)
+            .is_some_and(|at| now.seconds_since(*at) < self.repeat);
+        let crowded = g
+            .last
+            .is_some_and(|last| now.seconds_since(last) < self.spacing);
         if repeated || crowded {
             g.suppressed += 1;
             return None;
@@ -112,17 +126,30 @@ pub struct Worker {
 }
 
 impl Worker {
-    pub fn spawn(name: &'static str, body: impl FnOnce() + Send + 'static) -> std::io::Result<Self> {
+    pub fn spawn(
+        name: &'static str,
+        body: impl FnOnce() + Send + 'static,
+    ) -> std::io::Result<Self> {
         let (tx, rx) = mpsc::channel();
-        let handle = std::thread::Builder::new().name(format!("pulse-{name}")).spawn(move || {
-            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body));
-            if let Err(panic) = result {
-                let text = panic.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| panic.downcast_ref::<String>().cloned()).unwrap_or_default();
-                error_log::note(&format!("Host task {name} panicked: {text}"));
-            }
-            let _ = tx.send(());
-        })?;
-        Ok(Self { name, handle: Some(handle), done: rx })
+        let handle = std::thread::Builder::new()
+            .name(format!("pulse-{name}"))
+            .spawn(move || {
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body));
+                if let Err(panic) = result {
+                    let text = panic
+                        .downcast_ref::<&str>()
+                        .map(|s| s.to_string())
+                        .or_else(|| panic.downcast_ref::<String>().cloned())
+                        .unwrap_or_default();
+                    error_log::note(&format!("Host task {name} panicked: {text}"));
+                }
+                let _ = tx.send(());
+            })?;
+        Ok(Self {
+            name,
+            handle: Some(handle),
+            done: rx,
+        })
     }
 }
 
@@ -156,11 +183,17 @@ pub mod error_log {
     }
 
     pub fn write(context: &str, error: &dyn std::fmt::Display) {
-        append(&format!("{} {context}\n{error}\n", Timestamp::now().to_contract_string()));
+        append(&format!(
+            "{} {context}\n{error}\n",
+            Timestamp::now().to_contract_string()
+        ));
     }
 
     pub fn note(message: &str) {
-        append(&format!("{} {message}\n", Timestamp::now().to_contract_string()));
+        append(&format!(
+            "{} {message}\n",
+            Timestamp::now().to_contract_string()
+        ));
     }
 
     fn append(text: &str) {
@@ -201,7 +234,11 @@ mod tests {
         for _ in 0..40 {
             b.fail(now);
         }
-        assert_eq!(b.fail(now), Duration::from_secs(600), "capped without overflow");
+        assert_eq!(
+            b.fail(now),
+            Duration::from_secs(600),
+            "capped without overflow"
+        );
         b.succeed();
         assert!(b.ready(now) && b.failures() == 0);
         b.defer(now, Duration::from_secs(3600));
@@ -213,9 +250,17 @@ mod tests {
         let gate = NoticeGate::new(Duration::from_secs(600), Duration::from_secs(30));
         let now = samples::at();
         assert!(gate.admit("render failed", now).is_some());
-        let shown = (1..300).filter(|i| gate.admit("render failed", now.add_seconds(*i as f64 * 2.0)).is_some()).count();
+        let shown = (1..300)
+            .filter(|i| {
+                gate.admit("render failed", now.add_seconds(*i as f64 * 2.0))
+                    .is_some()
+            })
+            .count();
         assert_eq!(shown, 0);
-        assert_eq!(gate.admit("render failed", now.add_seconds(660.0)), Some(299));
+        assert_eq!(
+            gate.admit("render failed", now.add_seconds(660.0)),
+            Some(299)
+        );
         assert!(gate.admit("other", now.add_seconds(665.0)).is_none());
         assert!(gate.admit("other", now.add_seconds(720.0)).is_some());
     }
@@ -242,7 +287,10 @@ mod tests {
         append_rotated(&path, "0123456789", 5).unwrap();
         append_rotated(&path, "next", 5).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "next");
-        assert_eq!(std::fs::read_to_string(dir.join("log.txt.1")).unwrap(), "0123456789");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("log.txt.1")).unwrap(),
+            "0123456789"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

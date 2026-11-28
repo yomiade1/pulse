@@ -4,7 +4,11 @@
 /// True when `text` parses as a floating-point number the way .NET `double.TryParse(Float, Invariant)` does.
 fn is_number(text: &str) -> bool {
     let t = text.trim_matches(|c: char| c.is_ascii_whitespace());
-    !t.is_empty() && t.parse::<f64>().is_ok() && !t.eq_ignore_ascii_case("inf") && !t.eq_ignore_ascii_case("infinity") && !t.eq_ignore_ascii_case("nan")
+    !t.is_empty()
+        && t.parse::<f64>().is_ok()
+        && !t.eq_ignore_ascii_case("inf")
+        && !t.eq_ignore_ascii_case("infinity")
+        && !t.eq_ignore_ascii_case("nan")
 }
 
 pub fn field(value: Option<&str>) -> String {

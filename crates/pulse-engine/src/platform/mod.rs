@@ -24,7 +24,13 @@ mod fallback {
     }
 
     pub async fn read_containers() -> ContainerInventory {
-        ContainerInventory { at: Timestamp::now(), rows: vec![], status: format!("Unavailable: {UNSUPPORTED}"), total: None, omitted: None }
+        ContainerInventory {
+            at: Timestamp::now(),
+            rows: vec![],
+            status: format!("Unavailable: {UNSUPPORTED}"),
+            total: None,
+            omitted: None,
+        }
     }
 
     pub fn inspect(row: &ProcessRow, _arguments: bool) -> ProcessDetail {
@@ -58,7 +64,12 @@ mod fallback {
     }
 
     pub fn wake_report() -> WakeReport {
-        WakeReport { at: Timestamp::now(), status: "unavailable".into(), exit_code: None, output: UNSUPPORTED.into() }
+        WakeReport {
+            at: Timestamp::now(),
+            status: "unavailable".into(),
+            exit_code: None,
+            output: UNSUPPORTED.into(),
+        }
     }
 
     pub fn audio_sessions() -> Result<Vec<AudioSession>, String> {
@@ -76,8 +87,14 @@ mod fallback {
     pub fn current_user_sid() -> Option<String> {
         None
     }
+
+    pub struct InstanceLock;
+
+    /// Without per-user kernel objects there is nothing to exclude; always succeeds.
+    pub fn acquire_instance_lock() -> Option<InstanceLock> {
+        Some(InstanceLock)
+    }
 }
 
 #[cfg(not(windows))]
 pub use fallback::*;
-

@@ -20,7 +20,23 @@ pub mod if_type {
 }
 
 const VIRTUAL_NAMES: [&str; 17] = [
-    "hyper-v", "vethernet", "wsl", "virtualbox", "vmware", "vpn", "tap-windows", "tap adapter", "wireguard", "wintun", "openvpn", "tailscale", "zerotier", "npcap", "loopback", "docker", "teredo",
+    "hyper-v",
+    "vethernet",
+    "wsl",
+    "virtualbox",
+    "vmware",
+    "vpn",
+    "tap-windows",
+    "tap adapter",
+    "wireguard",
+    "wintun",
+    "openvpn",
+    "tailscale",
+    "zerotier",
+    "npcap",
+    "loopback",
+    "docker",
+    "teredo",
 ];
 
 /// One adapter as read from the operating system.
@@ -41,7 +57,12 @@ pub fn classify(a: &AdapterReading) -> &'static str {
         return "loopback";
     }
     let text = format!("{} {}", a.name, a.description).to_lowercase();
-    if matches!(a.if_type, if_type::PROP_VIRTUAL | if_type::TUNNEL | if_type::PPP) || VIRTUAL_NAMES.iter().any(|n| text.contains(n)) || a.hardware == Some(false) {
+    if matches!(
+        a.if_type,
+        if_type::PROP_VIRTUAL | if_type::TUNNEL | if_type::PPP
+    ) || VIRTUAL_NAMES.iter().any(|n| text.contains(n))
+        || a.hardware == Some(false)
+    {
         return "virtual";
     }
     "physical"
@@ -72,7 +93,12 @@ impl NetworkTotals {
         let mut next = HashMap::new();
         for (a, kind) in readings.iter().zip(&kinds) {
             next.insert(a.id.clone(), (a.rx, a.tx));
-            let rates = self.previous.get(&a.id).and_then(|(prx, ptx)| Some((accounting::rate_u64(*prx, a.rx, elapsed)?, accounting::rate_u64(*ptx, a.tx, elapsed)?)));
+            let rates = self.previous.get(&a.id).and_then(|(prx, ptx)| {
+                Some((
+                    accounting::rate_u64(*prx, a.rx, elapsed)?,
+                    accounting::rate_u64(*ptx, a.tx, elapsed)?,
+                ))
+            });
             let counted = include(kind);
             if counted {
                 included += 1;
@@ -102,7 +128,11 @@ impl NetworkTotals {
         } else {
             "partial coverage"
         };
-        let source = if any_physical { "active physical interfaces (virtual adapters excluded)" } else { "active virtual interfaces (no physical adapter up)" };
+        let source = if any_physical {
+            "active physical interfaces (virtual adapters excluded)"
+        } else {
+            "active virtual interfaces (no physical adapter up)"
+        };
         NetworkSample {
             download: Metric::new(ready.then_some(rx_total), "B/s", source, status),
             upload: Metric::new(ready.then_some(tx_total), "B/s", source, status),
@@ -115,43 +145,169 @@ impl NetworkTotals {
 mod tests {
     use super::*;
 
-    fn adapter(id: &str, name: &str, kind: u32, hardware: Option<bool>, rx: u64, tx: u64) -> AdapterReading {
-        AdapterReading { id: id.into(), name: name.into(), description: name.into(), if_type: kind, hardware, rx, tx }
+    fn adapter(
+        id: &str,
+        name: &str,
+        kind: u32,
+        hardware: Option<bool>,
+        rx: u64,
+        tx: u64,
+    ) -> AdapterReading {
+        AdapterReading {
+            id: id.into(),
+            name: name.into(),
+            description: name.into(),
+            if_type: kind,
+            hardware,
+            rx,
+            tx,
+        }
     }
 
     #[test]
     fn classification() {
-        assert_eq!(classify(&adapter("1", "Ethernet", if_type::ETHERNET, Some(true), 0, 0)), "physical");
-        assert_eq!(classify(&adapter("2", "Wi-Fi", if_type::IEEE80211, Some(true), 0, 0)), "physical");
-        assert_eq!(classify(&adapter("3", "vEthernet (WSL)", if_type::ETHERNET, Some(false), 0, 0)), "virtual");
-        assert_eq!(classify(&adapter("4", "Hyper-V Virtual Ethernet Adapter", if_type::ETHERNET, None, 0, 0)), "virtual");
-        assert_eq!(classify(&adapter("5", "Corp", if_type::PROP_VIRTUAL, Some(true), 0, 0)), "virtual");
-        assert_eq!(classify(&adapter("6", "Loopback Pseudo-Interface 1", if_type::SOFTWARE_LOOPBACK, None, 0, 0)), "loopback");
-        assert_eq!(classify(&adapter("7", "WireGuard Tunnel", if_type::ETHERNET, Some(true), 0, 0)), "virtual");
+        assert_eq!(
+            classify(&adapter(
+                "1",
+                "Ethernet",
+                if_type::ETHERNET,
+                Some(true),
+                0,
+                0
+            )),
+            "physical"
+        );
+        assert_eq!(
+            classify(&adapter("2", "Wi-Fi", if_type::IEEE80211, Some(true), 0, 0)),
+            "physical"
+        );
+        assert_eq!(
+            classify(&adapter(
+                "3",
+                "vEthernet (WSL)",
+                if_type::ETHERNET,
+                Some(false),
+                0,
+                0
+            )),
+            "virtual"
+        );
+        assert_eq!(
+            classify(&adapter(
+                "4",
+                "Hyper-V Virtual Ethernet Adapter",
+                if_type::ETHERNET,
+                None,
+                0,
+                0
+            )),
+            "virtual"
+        );
+        assert_eq!(
+            classify(&adapter(
+                "5",
+                "Corp",
+                if_type::PROP_VIRTUAL,
+                Some(true),
+                0,
+                0
+            )),
+            "virtual"
+        );
+        assert_eq!(
+            classify(&adapter(
+                "6",
+                "Loopback Pseudo-Interface 1",
+                if_type::SOFTWARE_LOOPBACK,
+                None,
+                0,
+                0
+            )),
+            "loopback"
+        );
+        assert_eq!(
+            classify(&adapter(
+                "7",
+                "WireGuard Tunnel",
+                if_type::ETHERNET,
+                Some(true),
+                0,
+                0
+            )),
+            "virtual"
+        );
     }
 
     #[test]
     fn virtual_adapters_are_reported_but_not_totalled() {
         let mut totals = NetworkTotals::default();
-        let first = [adapter("e", "Ethernet", if_type::ETHERNET, Some(true), 1000, 100), adapter("v", "vEthernet (WSL)", if_type::ETHERNET, Some(false), 500, 50)];
+        let first = [
+            adapter("e", "Ethernet", if_type::ETHERNET, Some(true), 1000, 100),
+            adapter(
+                "v",
+                "vEthernet (WSL)",
+                if_type::ETHERNET,
+                Some(false),
+                500,
+                50,
+            ),
+        ];
         let s = totals.sample(&first, 2.0);
         assert_eq!(s.download.value, None);
         assert_eq!(s.download.status, "warming up");
-        let second = [adapter("e", "Ethernet", if_type::ETHERNET, Some(true), 3000, 300), adapter("v", "vEthernet (WSL)", if_type::ETHERNET, Some(false), 2500, 250)];
+        let second = [
+            adapter("e", "Ethernet", if_type::ETHERNET, Some(true), 3000, 300),
+            adapter(
+                "v",
+                "vEthernet (WSL)",
+                if_type::ETHERNET,
+                Some(false),
+                2500,
+                250,
+            ),
+        ];
         let s = totals.sample(&second, 2.0);
-        assert_eq!(s.download.value, Some(1000.0), "only the physical adapter counts");
+        assert_eq!(
+            s.download.value,
+            Some(1000.0),
+            "only the physical adapter counts"
+        );
         assert_eq!(s.upload.value, Some(100.0));
         assert_eq!(s.download.status, "available");
         assert_eq!(s.adapters.len(), 2);
         assert!(s.adapters[0].included && !s.adapters[1].included);
-        assert_eq!(s.adapters[1].download, Some(1000.0), "virtual adapter still has its own rate");
+        assert_eq!(
+            s.adapters[1].download,
+            Some(1000.0),
+            "virtual adapter still has its own rate"
+        );
     }
 
     #[test]
     fn only_virtual_adapters_are_counted_when_nothing_physical_is_up() {
         let mut totals = NetworkTotals::default();
-        totals.sample(&[adapter("v", "Corp VPN", if_type::PROP_VIRTUAL, Some(false), 0, 0)], 1.0);
-        let s = totals.sample(&[adapter("v", "Corp VPN", if_type::PROP_VIRTUAL, Some(false), 10, 20)], 1.0);
+        totals.sample(
+            &[adapter(
+                "v",
+                "Corp VPN",
+                if_type::PROP_VIRTUAL,
+                Some(false),
+                0,
+                0,
+            )],
+            1.0,
+        );
+        let s = totals.sample(
+            &[adapter(
+                "v",
+                "Corp VPN",
+                if_type::PROP_VIRTUAL,
+                Some(false),
+                10,
+                20,
+            )],
+            1.0,
+        );
         assert_eq!(s.download.value, Some(10.0));
         assert!(s.download.source.contains("virtual"));
     }
@@ -159,8 +315,20 @@ mod tests {
     #[test]
     fn counter_reset_gives_partial_coverage() {
         let mut totals = NetworkTotals::default();
-        totals.sample(&[adapter("a", "Ethernet", 6, Some(true), 100, 100), adapter("b", "Wi-Fi", 71, Some(true), 100, 100)], 1.0);
-        let s = totals.sample(&[adapter("a", "Ethernet", 6, Some(true), 200, 200), adapter("b", "Wi-Fi", 71, Some(true), 50, 50)], 1.0);
+        totals.sample(
+            &[
+                adapter("a", "Ethernet", 6, Some(true), 100, 100),
+                adapter("b", "Wi-Fi", 71, Some(true), 100, 100),
+            ],
+            1.0,
+        );
+        let s = totals.sample(
+            &[
+                adapter("a", "Ethernet", 6, Some(true), 200, 200),
+                adapter("b", "Wi-Fi", 71, Some(true), 50, 50),
+            ],
+            1.0,
+        );
         assert_eq!(s.download.status, "partial coverage");
         assert_eq!(s.download.value, Some(100.0));
     }

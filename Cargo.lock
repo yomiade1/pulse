@@ -294,6 +294,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pulse-cli"
+version = "0.3.0"
+dependencies = [
+ "pulse-engine",
+ "pulse-ipc",
+ "serde_json",
+]
+
+[[package]]
 name = "pulse-engine"
 version = "0.3.0"
 dependencies = [
@@ -304,6 +313,27 @@ dependencies = [
  "serde_json",
  "tokio",
  "uuid",
+ "windows",
+]
+
+[[package]]
+name = "pulse-host"
+version = "0.3.0"
+dependencies = [
+ "pulse-engine",
+ "pulse-ipc",
+ "windows",
+]
+
+[[package]]
+name = "pulse-ipc"
+version = "0.3.0"
+dependencies = [
+ "pulse-engine",
+ "regex",
+ "serde",
+ "serde_json",
+ "tokio",
  "windows",
 ]
 

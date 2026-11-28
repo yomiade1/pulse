@@ -7,7 +7,9 @@ use crate::time::Timestamp;
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, NO_ERROR};
-use windows::Win32::NetworkManagement::IpHelper::{GetExtendedTcpTable, GetExtendedUdpTable, TCP_TABLE_OWNER_PID_LISTENER, UDP_TABLE_OWNER_PID};
+use windows::Win32::NetworkManagement::IpHelper::{
+    GetExtendedTcpTable, GetExtendedUdpTable, TCP_TABLE_OWNER_PID_LISTENER, UDP_TABLE_OWNER_PID,
+};
 
 const AF_INET: u32 = 2;
 const AF_INET6: u32 = 23;
@@ -84,7 +86,13 @@ fn read_table(family: u32, tcp: bool, out: &mut Vec<Raw>, issues: &mut Vec<Strin
                 let ip = Ipv4Addr::new(row[start], row[start + 1], row[start + 2], row[start + 3]);
                 let port_offset = if tcp { 8 } else { 4 };
                 let pid = u32_at(row, if tcp { 20 } else { 8 });
-                (ip.to_string(), (row[port_offset] as i32) << 8 | row[port_offset + 1] as i32, pid, ip.is_loopback(), ip.is_unspecified())
+                (
+                    ip.to_string(),
+                    (row[port_offset] as i32) << 8 | row[port_offset + 1] as i32,
+                    pid,
+                    ip.is_loopback(),
+                    ip.is_unspecified(),
+                )
             } else {
                 if tcp && u32_at(row, 48) != MIB_TCP_STATE_LISTEN {
                     continue;
@@ -93,15 +101,39 @@ fn read_table(family: u32, tcp: bool, out: &mut Vec<Raw>, issues: &mut Vec<Strin
                 octets.copy_from_slice(&row[0..16]);
                 let ip = Ipv6Addr::from(octets);
                 let scope = u32_at(row, 16);
-                let text = if scope != 0 { format!("{ip}%{scope}") } else { ip.to_string() };
+                let text = if scope != 0 {
+                    format!("{ip}%{scope}")
+                } else {
+                    ip.to_string()
+                };
                 let pid = u32_at(row, if tcp { 52 } else { 24 });
-                (text, (row[20] as i32) << 8 | row[21] as i32, pid, ip.is_loopback(), ip.is_unspecified())
+                (
+                    text,
+                    (row[20] as i32) << 8 | row[21] as i32,
+                    pid,
+                    ip.is_loopback(),
+                    ip.is_unspecified(),
+                )
             };
-            out.push(Raw { protocol: if tcp { "TCP listen" } else { "UDP bind" }, address, port, pid, binding: if loopback { "loopback" } else if wildcard { "wildcard" } else { "interface" } });
+            out.push(Raw {
+                protocol: if tcp { "TCP listen" } else { "UDP bind" },
+                address,
+                port,
+                pid,
+                binding: if loopback {
+                    "loopback"
+                } else if wildcard {
+                    "wildcard"
+                } else {
+                    "interface"
+                },
+            });
         }
         return;
     }
-    issues.push(format!("{label}: table kept growing; coverage incomplete after 3 bounded attempts"));
+    issues.push(format!(
+        "{label}: table kept growing; coverage incomplete after 3 bounded attempts"
+    ));
 }
 
 pub fn read_ports(processes: &[ProcessRow]) -> Result<PortInventory, String> {
@@ -134,10 +166,19 @@ pub fn read_ports(processes: &[ProcessRow]) -> Result<PortInventory, String> {
                 created: matched.as_ref().map(|m| m.0),
                 process: matched.as_ref().map(|m| m.1.clone()),
                 binding: r.binding.into(),
-                identity_status: if matched.is_some() { "matched across query window" } else { "unresolved" }.into(),
+                identity_status: if matched.is_some() {
+                    "matched across query window"
+                } else {
+                    "unresolved"
+                }
+                .into(),
             }
         })
         .collect();
     rows.sort_by_key(|r| r.port);
-    Ok(PortInventory { at: Timestamp::now(), rows, issues })
+    Ok(PortInventory {
+        at: Timestamp::now(),
+        rows,
+        issues,
+    })
 }

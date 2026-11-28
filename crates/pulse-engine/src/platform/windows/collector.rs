@@ -33,10 +33,25 @@ pub struct Collector {
 impl Collector {
     pub fn new(include_gpu: bool) -> Self {
         let system_root = system::system_directory().and_then(|d| d.get(..3).map(str::to_owned));
-        Self { counters: Counters::new(include_gpu), previous: HashMap::new(), network: NetworkTotals::default(), last_capacity: 0, system_baseline: None, stamp: None, last_wall: None, system_root }
+        Self {
+            counters: Counters::new(include_gpu),
+            previous: HashMap::new(),
+            network: NetworkTotals::default(),
+            last_capacity: 0,
+            system_baseline: None,
+            stamp: None,
+            last_wall: None,
+            system_root,
+        }
     }
 
-    fn processes(&mut self, elapsed: f64, capacity: i32, capacity_changed: bool, issues: &mut Vec<String>) -> Result<Vec<ProcessRow>, String> {
+    fn processes(
+        &mut self,
+        elapsed: f64,
+        capacity: i32,
+        capacity_changed: bool,
+        issues: &mut Vec<String>,
+    ) -> Result<Vec<ProcessRow>, String> {
         let pids = process::pids(issues).map_err(|e| super::message(&e))?;
         let mut rows = Vec::with_capacity(pids.len());
         let mut next = HashMap::with_capacity(pids.len());
@@ -54,21 +69,47 @@ impl Collector {
             let key = (pid, created);
             let prior = self.previous.get(&key);
             let cpu = match prior {
-                Some(p) if !capacity_changed => accounting::cpu(p.cpu_seconds, seconds, elapsed, capacity),
+                Some(p) if !capacity_changed => {
+                    accounting::cpu(p.cpu_seconds, seconds, elapsed, capacity)
+                }
                 _ => None,
             };
             let path = match prior {
                 Some(p) if p.path.is_some() => p.path.clone(),
                 _ => process::image_path(&handle).map(|p| text::path(&p)),
             };
-            let name = path.as_deref().map(|p| text::name(&process::stem(p))).unwrap_or_else(|| format!("PID {pid}"));
+            let name = path
+                .as_deref()
+                .map(|p| text::name(&process::stem(p)))
+                .unwrap_or_else(|| format!("PID {pid}"));
             let memory = process::memory(&handle);
             let io = process::io(&handle);
             let io_rate = match (io, prior) {
-                (Some((r, w)), Some(Prior { read: Some(pr), write: Some(pw), .. })) if r >= *pr && w >= *pw && elapsed > 0.0 && elapsed <= accounting::MAX_INTERVAL_SECONDS => Some(((r - pr) + (w - pw)) as f64 / elapsed),
+                (
+                    Some((r, w)),
+                    Some(Prior {
+                        read: Some(pr),
+                        write: Some(pw),
+                        ..
+                    }),
+                ) if r >= *pr
+                    && w >= *pw
+                    && elapsed > 0.0
+                    && elapsed <= accounting::MAX_INTERVAL_SECONDS =>
+                {
+                    Some(((r - pr) + (w - pw)) as f64 / elapsed)
+                }
                 _ => None,
             };
-            next.insert(key, Prior { cpu_seconds: seconds, read: io.map(|x| x.0), write: io.map(|x| x.1), path: path.clone() });
+            next.insert(
+                key,
+                Prior {
+                    cpu_seconds: seconds,
+                    read: io.map(|x| x.0),
+                    write: io.map(|x| x.1),
+                    path: path.clone(),
+                },
+            );
             let status = match (&memory, &path) {
                 (None, _) => "memory unavailable",
                 (Some(_), None) => "path unavailable",
@@ -115,7 +156,16 @@ impl Collector {
             }
         }
         self.system_baseline = Some((idle, kernel, user));
-        Metric::new(value, "%", "GetSystemTimes", if value.is_some() { "available" } else { "warming up" })
+        Metric::new(
+            value,
+            "%",
+            "GetSystemTimes",
+            if value.is_some() {
+                "available"
+            } else {
+                "warming up"
+            },
+        )
     }
 
     fn volumes(&self, issues: &mut Vec<String>) -> (Metric, Metric, Vec<Volume>) {
@@ -125,18 +175,29 @@ impl Collector {
         let volumes = readings
             .into_iter()
             .map(|v| {
-                let system = self.system_root.as_deref().is_some_and(|r| r.eq_ignore_ascii_case(&v.root));
+                let system = self
+                    .system_root
+                    .as_deref()
+                    .is_some_and(|r| r.eq_ignore_ascii_case(&v.root));
                 if system {
                     match (v.free, v.total) {
                         (Some(f), Some(t)) => {
                             disk_free = Metric::available(f as f64, "B", v.root.clone());
                             disk_total = Metric::available(t as f64, "B", v.root.clone());
                         }
-                        _ => issues.push(v.error.clone().unwrap_or_else(|| format!("{}: free space unavailable", v.root))),
+                        _ => issues.push(
+                            v.error
+                                .clone()
+                                .unwrap_or_else(|| format!("{}: free space unavailable", v.root)),
+                        ),
                     }
                 }
                 Volume {
-                    status: if v.free.is_some() { "available".into() } else { v.error.clone().unwrap_or_else(|| "unavailable".into()) },
+                    status: if v.free.is_some() {
+                        "available".into()
+                    } else {
+                        v.error.clone().unwrap_or_else(|| "unavailable".into())
+                    },
                     root: v.root,
                     label: v.label.map(|l| text::name(&l)),
                     file_system: v.file_system,
@@ -153,7 +214,10 @@ impl Collector {
 impl Sampler for Collector {
     fn sample(&mut self) -> Result<Snapshot, String> {
         let now = Instant::now();
-        let elapsed = self.stamp.map(|s| now.duration_since(s).as_secs_f64()).unwrap_or(0.0);
+        let elapsed = self
+            .stamp
+            .map(|s| now.duration_since(s).as_secs_f64())
+            .unwrap_or(0.0);
         self.stamp = Some(now);
         let capacity = system::logical_processors();
         let capacity_changed = self.last_capacity != 0 && self.last_capacity != capacity;
@@ -172,27 +236,65 @@ impl Sampler for Collector {
         let net = self.network.sample(&adapters, elapsed);
         let (disk_free, disk_total, volumes) = self.volumes(&mut issues);
         let power = system::power();
-        let battery_known = power.as_ref().is_some_and(|p| p.flag & 128 == 0 && p.flag != 255 && p.percent <= 100);
-        let pdh = self.counters.sample(elapsed > 0.0 && elapsed <= accounting::MAX_INTERVAL_SECONDS);
+        let battery_known = power
+            .as_ref()
+            .is_some_and(|p| p.flag & 128 == 0 && p.flag != 255 && p.percent <= 100);
+        let pdh = self
+            .counters
+            .sample(elapsed > 0.0 && elapsed <= accounting::MAX_INTERVAL_SECONDS);
         if capacity > 64 {
             let cores = &self.counters.core_cpu;
             cpu = if cores.len() == capacity as usize {
-                Metric::available(cores.iter().filter_map(|c| c.value).sum::<f64>() / cores.len() as f64, "%", "PDH all logical cores")
+                Metric::available(
+                    cores.iter().filter_map(|c| c.value).sum::<f64>() / cores.len() as f64,
+                    "%",
+                    "PDH all logical cores",
+                )
             } else {
-                Metric::new(None, "%", "GetSystemTimes", "unsupported processor-group coverage")
+                Metric::new(
+                    None,
+                    "%",
+                    "GetSystemTimes",
+                    "unsupported processor-group coverage",
+                )
             };
         }
         let at = Timestamp::now();
-        let clock_changed = self.last_wall.is_some_and(|last| (at.seconds_since(last) - elapsed).abs() > 1.0);
+        let clock_changed = self
+            .last_wall
+            .is_some_and(|last| (at.seconds_since(last) - elapsed).abs() > 1.0);
         self.last_wall = Some(at);
         if clock_changed {
             issues.push("Wall clock changed; this history interval is excluded".into());
         }
-        let memory_metric = |value: Option<f64>| Metric::new(value, "B", "GlobalMemoryStatusEx", if memory.is_some() { "available" } else { "failed" });
+        let memory_metric = |value: Option<f64>| {
+            Metric::new(
+                value,
+                "B",
+                "GlobalMemoryStatusEx",
+                if memory.is_some() {
+                    "available"
+                } else {
+                    "failed"
+                },
+            )
+        };
         let (battery, power_state) = match &power {
-            None => (Metric::new(None, "%", "GetSystemPowerStatus", "failed"), "Power state unknown"),
+            None => (
+                Metric::new(None, "%", "GetSystemPowerStatus", "failed"),
+                "Power state unknown",
+            ),
             Some(p) => (
-                Metric::new(battery_known.then_some(p.percent as f64), "%", "GetSystemPowerStatus", if battery_known { "available" } else { "no battery / unknown battery" }),
+                Metric::new(
+                    battery_known.then_some(p.percent as f64),
+                    "%",
+                    "GetSystemPowerStatus",
+                    if battery_known {
+                        "available"
+                    } else {
+                        "no battery / unknown battery"
+                    },
+                ),
                 match p.ac {
                     255 => "Power state unknown",
                     1 => "Plugged in",
@@ -220,7 +322,14 @@ impl Sampler for Collector {
             gpu: Some(pdh.gpu.stamped(at)),
             disk_read: Some(pdh.read.stamped(at)),
             disk_write: Some(pdh.write.stamped(at)),
-            core_cpu: Some(self.counters.core_cpu.iter().cloned().map(|m| m.stamped(at)).collect()),
+            core_cpu: Some(
+                self.counters
+                    .core_cpu
+                    .iter()
+                    .cloned()
+                    .map(|m| m.stamped(at))
+                    .collect(),
+            ),
             wall_clock_discontinuity: clock_changed,
             volumes,
             adapters: net.adapters,

@@ -91,26 +91,48 @@ mod tests {
 
     #[test]
     fn flags_with_secret_names() {
-        assert_eq!(r("app --password=hunter2 --port 80"), "app --password=[redacted] --port 80");
+        assert_eq!(
+            r("app --password=hunter2 --port 80"),
+            "app --password=[redacted] --port 80"
+        );
         assert_eq!(r("app --api-key abc123 -v"), "app --api-key [redacted] -v");
         assert_eq!(r(r#"app --token "a b c""#), "app --token [redacted]");
-        assert_eq!(r("tool.exe /ClientSecret:xyz"), "tool.exe /ClientSecret:[redacted]");
+        assert_eq!(
+            r("tool.exe /ClientSecret:xyz"),
+            "tool.exe /ClientSecret:[redacted]"
+        );
     }
 
     #[test]
     fn assignments_urls_and_tokens() {
-        assert_eq!(r("env GITHUB_TOKEN=abc node x.js"), "env GITHUB_TOKEN=[redacted] node x.js");
-        assert_eq!(r("psql postgres://bob:s3cret@db:5432/app"), "psql postgres://bob:[redacted]@db:5432/app");
-        assert_eq!(r("curl -H Authorization: Bearer abcdefghijkl"), "curl -H Authorization: Bearer [redacted]");
-        assert_eq!(r("git push https://x ghp_abcdefghijklmnopqrstuvwxyz0123"), "git push https://x [redacted]");
+        assert_eq!(
+            r("env GITHUB_TOKEN=abc node x.js"),
+            "env GITHUB_TOKEN=[redacted] node x.js"
+        );
+        assert_eq!(
+            r("psql postgres://bob:s3cret@db:5432/app"),
+            "psql postgres://bob:[redacted]@db:5432/app"
+        );
+        assert_eq!(
+            r("curl -H Authorization: Bearer abcdefghijkl"),
+            "curl -H Authorization: Bearer [redacted]"
+        );
+        assert_eq!(
+            r("git push https://x ghp_abcdefghijklmnopqrstuvwxyz0123"),
+            "git push https://x [redacted]"
+        );
         assert_eq!(r("aws AKIAABCDEFGHIJKLMNOP"), "aws [redacted]");
     }
 
     #[test]
     fn ordinary_arguments_are_untouched() {
-        let plain = r#""C:\Program Files\nodejs\node.exe" server.js --port 3000 --tokenizer=fast-no"#;
+        let plain =
+            r#""C:\Program Files\nodejs\node.exe" server.js --port 3000 --tokenizer=fast-no"#;
         // "tokenizer" contains "token": flag names are matched by substring on purpose (fail toward redaction).
-        assert_eq!(r(r#"node server.js --port 3000 C:\code\app"#), r#"node server.js --port 3000 C:\code\app"#);
+        assert_eq!(
+            r(r#"node server.js --port 3000 C:\code\app"#),
+            r#"node server.js --port 3000 C:\code\app"#
+        );
         assert_eq!(command_line(plain).1, 1);
     }
 

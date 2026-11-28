@@ -1,7 +1,10 @@
 //! Paired and connected classic Bluetooth devices.
 
 use crate::model::BluetoothDevice;
-use windows::Win32::Devices::Bluetooth::{BLUETOOTH_DEVICE_INFO, BLUETOOTH_DEVICE_SEARCH_PARAMS, BluetoothFindDeviceClose, BluetoothFindFirstDevice, BluetoothFindNextDevice};
+use windows::Win32::Devices::Bluetooth::{
+    BLUETOOTH_DEVICE_INFO, BLUETOOTH_DEVICE_SEARCH_PARAMS, BluetoothFindDeviceClose,
+    BluetoothFindFirstDevice, BluetoothFindNextDevice,
+};
 use windows::Win32::Foundation::{ERROR_NO_MORE_ITEMS, ERROR_SUCCESS};
 
 pub fn bluetooth_devices() -> Result<Vec<BluetoothDevice>, String> {
@@ -14,11 +17,19 @@ pub fn bluetooth_devices() -> Result<Vec<BluetoothDevice>, String> {
         fIssueInquiry: false.into(),
         ..Default::default()
     };
-    let mut device = BLUETOOTH_DEVICE_INFO { dwSize: std::mem::size_of::<BLUETOOTH_DEVICE_INFO>() as u32, ..Default::default() };
+    let mut device = BLUETOOTH_DEVICE_INFO {
+        dwSize: std::mem::size_of::<BLUETOOTH_DEVICE_INFO>() as u32,
+        ..Default::default()
+    };
     // SAFETY: both structures carry their sizes; the find handle is closed below.
     let find = match unsafe { BluetoothFindFirstDevice(&search, &mut device) } {
         Ok(f) => f,
-        Err(e) if e.code() == ERROR_NO_MORE_ITEMS.to_hresult() || e.code() == ERROR_SUCCESS.to_hresult() => return Ok(vec![]),
+        Err(e)
+            if e.code() == ERROR_NO_MORE_ITEMS.to_hresult()
+                || e.code() == ERROR_SUCCESS.to_hresult() =>
+        {
+            return Ok(vec![]);
+        }
         Err(e) => return Err(super::message(&e)),
     };
     let mut rows = Vec::new();

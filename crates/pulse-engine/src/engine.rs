@@ -49,7 +49,12 @@ pub struct EngineOptions {
 impl EngineOptions {
     /// The platform collector with the default data root.
     pub fn platform() -> Self {
-        Self { root: crate::settings::data_root(), sampler: Box::new(platform::new_sampler), history_flush: Duration::from_secs(60), providers: true }
+        Self {
+            root: crate::settings::data_root(),
+            sampler: Box::new(platform::new_sampler),
+            history_flush: Duration::from_secs(60),
+            providers: true,
+        }
     }
 }
 
@@ -104,7 +109,11 @@ impl Shared {
 
     fn health(&self) -> Option<String> {
         let f = self.failures.lock().unwrap_or_else(|e| e.into_inner());
-        if f.is_empty() { None } else { Some(f.values().cloned().collect::<Vec<_>>().join("; ")) }
+        if f.is_empty() {
+            None
+        } else {
+            Some(f.values().cloned().collect::<Vec<_>>().join("; "))
+        }
     }
 
     fn report(&self, source: &str, message: String) {
@@ -118,7 +127,12 @@ impl Shared {
     }
 
     fn recovered(&self, source: &str) {
-        let removed = self.failures.lock().unwrap_or_else(|e| e.into_inner()).remove(source).is_some();
+        let removed = self
+            .failures
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(source)
+            .is_some();
         if removed {
             self.emit(Event::Health(self.health()));
         }
@@ -139,14 +153,20 @@ impl Shared {
         let deadline = Instant::now() + timeout;
         let mut guard = self.gate.lock().unwrap_or_else(|e| e.into_inner());
         loop {
-            if self.stopping() || (on_settings && self.generation.load(Ordering::SeqCst) != start_generation) {
+            if self.stopping()
+                || (on_settings && self.generation.load(Ordering::SeqCst) != start_generation)
+            {
                 return;
             }
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 return;
             }
-            guard = self.wake.wait_timeout(guard, left).unwrap_or_else(|e| e.into_inner()).0;
+            guard = self
+                .wake
+                .wait_timeout(guard, left)
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
         }
     }
 
@@ -197,10 +217,19 @@ impl Engine {
             subscribers: Mutex::new(Vec::new()),
         });
         if let Some(n) = &notice {
-            shared.failures.lock().unwrap_or_else(|e| e.into_inner()).insert("settings".into(), n.clone());
+            shared
+                .failures
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert("settings".into(), n.clone());
             error_log::note(n);
         }
-        Self { shared, workers: Mutex::new(Vec::new()), startup_notice: notice, providers: options.providers }
+        Self {
+            shared,
+            workers: Mutex::new(Vec::new()),
+            startup_notice: notice,
+            providers: options.providers,
+        }
     }
 
     /// Starts the sampling, port and discovery threads.
@@ -227,14 +256,22 @@ impl Engine {
         let workers = std::mem::take(&mut *self.workers.lock().unwrap_or_else(|e| e.into_inner()));
         let stuck = wait_all(workers, SHUTDOWN_TIMEOUT);
         if !stuck.is_empty() {
-            error_log::note(&format!("Shutdown timed out: did not stop within {} s: {}", SHUTDOWN_TIMEOUT.as_secs(), stuck.join(", ")));
+            error_log::note(&format!(
+                "Shutdown timed out: did not stop within {} s: {}",
+                SHUTDOWN_TIMEOUT.as_secs(),
+                stuck.join(", ")
+            ));
         }
         stuck
     }
 
     pub fn subscribe(&self) -> mpsc::Receiver<Event> {
         let (tx, rx) = mpsc::channel();
-        self.shared.subscribers.lock().unwrap_or_else(|e| e.into_inner()).push(tx);
+        self.shared
+            .subscribers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(tx);
         rx
     }
 
@@ -272,7 +309,11 @@ impl Engine {
     /// Saves and applies settings.
     pub fn configure(&self, value: Settings) -> std::io::Result<()> {
         self.shared.store.save(&value)?;
-        *self.shared.settings_stamp.lock().unwrap_or_else(|e| e.into_inner()) = self.shared.store.stamp();
+        *self
+            .shared
+            .settings_stamp
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = self.shared.store.stamp();
         self.apply(value);
         Ok(())
     }
@@ -293,7 +334,11 @@ impl Engine {
     pub fn reload_settings_if_changed(&self) -> bool {
         let stamp = self.shared.store.stamp();
         {
-            let mut last = self.shared.settings_stamp.lock().unwrap_or_else(|e| e.into_inner());
+            let mut last = self
+                .shared
+                .settings_stamp
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
             if *last == stamp {
                 return false;
             }
@@ -303,7 +348,11 @@ impl Engine {
         if let Some(n) = notice {
             self.shared.report("settings", n.clone());
             self.shared.notify(n);
-            *self.shared.settings_stamp.lock().unwrap_or_else(|e| e.into_inner()) = self.shared.store.stamp();
+            *self
+                .shared
+                .settings_stamp
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = self.shared.store.stamp();
         }
         if *self.settings() == settings {
             return false;
@@ -329,7 +378,13 @@ impl Engine {
     }
 
     pub fn recent(&self) -> Vec<SystemReading> {
-        self.shared.recent.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
+        self.shared
+            .recent
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .cloned()
+            .collect()
     }
 
     /// Current health problems by source, joined; `None` when healthy.
@@ -365,7 +420,11 @@ impl Engine {
         let mut detail = platform::inspect(row, arguments);
         if arguments && let Some(command) = detail.command_line.take() {
             let redact_on = self.settings().redact_command_lines;
-            let (shown, redactions) = if redact_on { redact::command_line(&command) } else { (command, 0) };
+            let (shown, redactions) = if redact_on {
+                redact::command_line(&command)
+            } else {
+                (command, 0)
+            };
             detail.command_line = Some(text::command_line(&shown));
             log_command_line_read(&self.shared.store, row, caller, redact_on, redactions);
         }
@@ -379,8 +438,16 @@ impl Engine {
 
     /// Ends a process after human confirmation, re-checking the guard on the live instance. For the desktop
     /// only: no integration surface calls this.
-    pub fn execute(&self, row: &ProcessRow, force: bool, human_confirmed: bool, confirmation_name: Option<&str>) -> ActionResult {
-        if let Some(refused) = crate::guard::precheck(row, force, human_confirmed, confirmation_name) {
+    pub fn execute(
+        &self,
+        row: &ProcessRow,
+        force: bool,
+        human_confirmed: bool,
+        confirmation_name: Option<&str>,
+    ) -> ActionResult {
+        if let Some(refused) =
+            crate::guard::precheck(row, force, human_confirmed, confirmation_name)
+        {
             return refused;
         }
         platform::execute(row, force, &self.shared.store)
@@ -405,14 +472,25 @@ impl Engine {
 
 impl Drop for Engine {
     fn drop(&mut self) {
-        if !self.workers.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+        if !self
+            .workers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_empty()
+        {
             self.shutdown();
         }
     }
 }
 
 /// Appends one entry per explicit command-line read to `command-line-access.jsonl` (S3).
-fn log_command_line_read(store: &SettingsStore, row: &ProcessRow, caller: &str, redacted: bool, redactions: usize) {
+fn log_command_line_read(
+    store: &SettingsStore,
+    row: &ProcessRow,
+    caller: &str,
+    redacted: bool,
+    redactions: usize,
+) {
     let entry = serde_json::json!({
         "at": Timestamp::now(),
         "caller": caller,
@@ -422,17 +500,30 @@ fn log_command_line_read(store: &SettingsStore, row: &ProcessRow, caller: &str, 
         "redaction": redacted,
         "redactions": redactions,
     });
-    let _ = crate::resilience::append_rotated(&store.root().join("command-line-access.jsonl"), &format!("{entry}\n"), 1024 * 1024);
+    let _ = crate::resilience::append_rotated(
+        &store.root().join("command-line-access.jsonl"),
+        &format!("{entry}\n"),
+        1024 * 1024,
+    );
 }
 
-pub fn read_history(path: &std::path::Path, hours: i32) -> Result<HistoryReport, history::HistoryError> {
+pub fn read_history(
+    path: &std::path::Path,
+    hours: i32,
+) -> Result<HistoryReport, history::HistoryError> {
     let bucket = history::bucket_minutes(hours as f64);
     let since = Timestamp::now().add_seconds(-(hours as f64) * 3600.0);
     let reader = History::open_reader(path)?;
     let (system, apps) = match reader {
         Some(mut h) => (h.read_system(since, bucket)?, h.read_apps(since, 100)?),
         None => {
-            return Ok(HistoryReport { hours, bucket_minutes: bucket, system: vec![], apps: vec![], coverage: "No history recorded yet".into() });
+            return Ok(HistoryReport {
+                hours,
+                bucket_minutes: bucket,
+                system: vec![],
+                apps: vec![],
+                coverage: "No history recorded yet".into(),
+            });
         }
     };
     Ok(HistoryReport {
@@ -440,7 +531,9 @@ pub fn read_history(path: &std::path::Path, hours: i32) -> Result<HistoryReport,
         bucket_minutes: bucket,
         system,
         apps,
-        coverage: format!("UTC {bucket}-minute system buckets; app selection includes whole intersecting UTC hours; top 100 apps by CPU time"),
+        coverage: format!(
+            "UTC {bucket}-minute system buckets; app selection includes whole intersecting UTC hours; top 100 apps by CPU time"
+        ),
     })
 }
 
@@ -504,13 +597,23 @@ fn sample_loop(s: &Shared) {
                 }
             }
         }
-        s.sleep(interval(s).saturating_sub(started.elapsed()).max(Duration::from_millis(200)), false);
+        s.sleep(
+            interval(s)
+                .saturating_sub(started.elapsed())
+                .max(Duration::from_millis(200)),
+            false,
+        );
     }
     drop(history);
 }
 
 /// One history attempt. Corrupt files are quarantined and replaced; other failures back off; a newer schema pauses recording.
-fn record_history(s: &Shared, history: Option<History>, snapshot: &Snapshot, retry: &mut Backoff) -> Option<History> {
+fn record_history(
+    s: &Shared,
+    history: Option<History>,
+    snapshot: &Snapshot,
+    retry: &mut Backoff,
+) -> Option<History> {
     let now = Timestamp::now();
     let path = s.history_path();
     let mut h = match history {
@@ -550,13 +653,24 @@ fn record_history(s: &Shared, history: Option<History>, snapshot: &Snapshot, ret
     }
 }
 
-fn history_failed(s: &Shared, e: history::HistoryError, retry: &mut Backoff, now: Timestamp) -> Option<History> {
+fn history_failed(
+    s: &Shared,
+    e: history::HistoryError,
+    retry: &mut Backoff,
+    now: Timestamp,
+) -> Option<History> {
     if e.newer {
         retry.defer(now, Duration::from_secs(3600));
         s.report("history", "History was recorded by a newer Pulse version; recording is paused so that data is not changed. Update Pulse to resume.".into());
     } else {
         let delay = retry.fail(now);
-        s.report("history", format!("History unavailable (retrying in {} s): {e}", delay.as_secs()));
+        s.report(
+            "history",
+            format!(
+                "History unavailable (retrying in {} s): {e}",
+                delay.as_secs()
+            ),
+        );
     }
     None
 }
@@ -583,7 +697,9 @@ fn ports_loop(s: &Shared) {
 /// neither stops the loop nor blanks the others.
 fn discovery_loop(s: &Shared) {
     let mut scanner = AgentScanner::new();
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build();
     while !s.stopping() {
         let generation = s.generation.load(Ordering::SeqCst);
         let settings = s.settings();
@@ -613,7 +729,10 @@ fn discovery_loop(s: &Shared) {
                     Some(Arc::new(rt.block_on(platform::read_containers())))
                 }
                 Err(e) => {
-                    s.report("containers", format!("containers discovery failed (retrying): {e}"));
+                    s.report(
+                        "containers",
+                        format!("containers discovery failed (retrying): {e}"),
+                    );
                     None
                 }
             }
@@ -645,14 +764,20 @@ mod tests {
             if self.n <= self.fail_first {
                 return Err("synthetic failure".into());
             }
-            let mut s = samples::snapshot(Some(Timestamp::now()), 1.0, Some(5.0), None, None, false);
+            let mut s =
+                samples::snapshot(Some(Timestamp::now()), 1.0, Some(5.0), None, None, false);
             s.id = uuid::Uuid::new_v4();
             Ok(s)
         }
     }
 
     fn engine(root: PathBuf, fail_first: u32) -> Engine {
-        Engine::new(EngineOptions { root, sampler: Box::new(move || Ok(Box::new(Fake { n: 0, fail_first }) as Box<dyn Sampler>)), history_flush: Duration::ZERO, providers: false })
+        Engine::new(EngineOptions {
+            root,
+            sampler: Box::new(move || Ok(Box::new(Fake { n: 0, fail_first }) as Box<dyn Sampler>)),
+            history_flush: Duration::ZERO,
+            providers: false,
+        })
     }
 
     fn until(what: &str, timeout: Duration, mut check: impl FnMut() -> bool) {
@@ -666,13 +791,23 @@ mod tests {
     #[test]
     fn samples_records_history_and_shuts_down_promptly() {
         let root = crate::settings::temp_root("engine");
-        SettingsStore::new(&root).save(&Settings { interval_seconds: 1, ..Settings::default() }).unwrap();
+        SettingsStore::new(&root)
+            .save(&Settings {
+                interval_seconds: 1,
+                ..Settings::default()
+            })
+            .unwrap();
         let e = engine(root.clone(), 0);
         let events = e.subscribe();
         e.start().unwrap();
         until("snapshot", Duration::from_secs(5), || e.current().is_some());
-        assert!(matches!(events.recv_timeout(Duration::from_secs(5)), Ok(Event::Snapshot(_)) | Ok(Event::Health(_))));
-        until("history file", Duration::from_secs(5), || root.join("history.db").exists());
+        assert!(matches!(
+            events.recv_timeout(Duration::from_secs(5)),
+            Ok(Event::Snapshot(_)) | Ok(Event::Health(_))
+        ));
+        until("history file", Duration::from_secs(5), || {
+            root.join("history.db").exists()
+        });
         let report = e.history(1).unwrap();
         assert!(!report.system.is_empty());
         let clock = Instant::now();
@@ -683,7 +818,12 @@ mod tests {
     #[test]
     fn collector_failures_are_reported_and_recovered() {
         let root = crate::settings::temp_root("engine");
-        SettingsStore::new(&root).save(&Settings { interval_seconds: 1, ..Settings::default() }).unwrap();
+        SettingsStore::new(&root)
+            .save(&Settings {
+                interval_seconds: 1,
+                ..Settings::default()
+            })
+            .unwrap();
         let e = engine(root, 1);
         let events = e.subscribe();
         e.start().unwrap();
@@ -704,8 +844,17 @@ mod tests {
     #[test]
     fn damaged_history_is_quarantined_with_a_notice() {
         let root = crate::settings::temp_root("engine");
-        SettingsStore::new(&root).save(&Settings { interval_seconds: 1, ..Settings::default() }).unwrap();
-        std::fs::write(root.join("history.db"), "not a database: damaged history fixture.........................................").unwrap();
+        SettingsStore::new(&root)
+            .save(&Settings {
+                interval_seconds: 1,
+                ..Settings::default()
+            })
+            .unwrap();
+        std::fs::write(
+            root.join("history.db"),
+            "not a database: damaged history fixture.........................................",
+        )
+        .unwrap();
         let e = engine(root.clone(), 0);
         let events = e.subscribe();
         e.start().unwrap();
@@ -716,7 +865,12 @@ mod tests {
                     notice |= n.contains("damaged");
                 }
             }
-            notice && std::fs::read_dir(&root).unwrap().flatten().any(|f| f.file_name().to_string_lossy().starts_with("history.db.corrupt-"))
+            notice
+                && std::fs::read_dir(&root).unwrap().flatten().any(|f| {
+                    f.file_name()
+                        .to_string_lossy()
+                        .starts_with("history.db.corrupt-")
+                })
         });
         assert!(e.health().is_none_or(|h| !h.contains("history")));
         e.shutdown();
@@ -742,7 +896,11 @@ mod tests {
         assert!(!e.reload_settings_if_changed());
         std::thread::sleep(Duration::from_millis(20));
         let generation = e.settings_generation();
-        std::fs::write(store.file(), r#"{"Integrations":true,"IntervalSeconds":1,"RetentionDays":7}"#).unwrap();
+        std::fs::write(
+            store.file(),
+            r#"{"Integrations":true,"IntervalSeconds":1,"RetentionDays":7}"#,
+        )
+        .unwrap();
         assert!(e.reload_settings_if_changed());
         assert!(e.settings().integrations);
         assert_ne!(e.settings_generation(), generation);

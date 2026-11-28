@@ -31,7 +31,9 @@ impl Timestamp {
 
     /// Parses an RFC 3339 timestamp (used by tests and fixtures).
     pub fn parse(text: &str) -> Option<Self> {
-        DateTime::parse_from_rfc3339(text).ok().map(|d| Self(d.with_timezone(&Utc)))
+        DateTime::parse_from_rfc3339(text)
+            .ok()
+            .map(|d| Self(d.with_timezone(&Utc)))
     }
 
     pub fn from_unix_millis(ms: i64) -> Self {
@@ -49,7 +51,10 @@ impl Timestamp {
     /// Seconds (with fraction) from `earlier` to `self`.
     pub fn seconds_since(&self, earlier: Timestamp) -> f64 {
         let delta = self.0 - earlier.0;
-        delta.num_microseconds().map(|us| us as f64 / 1e6).unwrap_or_else(|| delta.num_milliseconds() as f64 / 1e3)
+        delta
+            .num_microseconds()
+            .map(|us| us as f64 / 1e6)
+            .unwrap_or_else(|| delta.num_milliseconds() as f64 / 1e3)
     }
 
     pub fn add_seconds(&self, seconds: f64) -> Self {
@@ -66,7 +71,11 @@ impl Timestamp {
         let since_unix = ticks - UNIX_EPOCH_TICKS;
         let seconds = since_unix.div_euclid(10_000_000);
         let nanos = (since_unix.rem_euclid(10_000_000) * 100) as u32;
-        Self(Utc.timestamp_opt(seconds, nanos).single().unwrap_or_default())
+        Self(
+            Utc.timestamp_opt(seconds, nanos)
+                .single()
+                .unwrap_or_default(),
+        )
     }
 
     /// Contract format: `2026-01-01T01:00:01.1234567+00:00` (fraction omitted when zero).
@@ -75,7 +84,11 @@ impl Timestamp {
         if ticks_fraction == 0 {
             self.0.format("%Y-%m-%dT%H:%M:%S+00:00").to_string()
         } else {
-            format!("{}.{:07}+00:00", self.0.format("%Y-%m-%dT%H:%M:%S"), ticks_fraction)
+            format!(
+                "{}.{:07}+00:00",
+                self.0.format("%Y-%m-%dT%H:%M:%S"),
+                ticks_fraction
+            )
         }
     }
 }
@@ -131,9 +144,13 @@ pub mod ticks_string_option {
         }
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<i64>, D::Error> {
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<i64>, D::Error> {
         let value = Option::<String>::deserialize(deserializer)?;
-        value.map(|t| t.parse().map_err(serde::de::Error::custom)).transpose()
+        value
+            .map(|t| t.parse().map_err(serde::de::Error::custom))
+            .transpose()
     }
 }
 
@@ -147,13 +164,19 @@ mod tests {
         assert_eq!(at.to_contract_string(), "2026-01-01T01:00:01+00:00");
         assert_eq!(Timestamp::from_ticks(at.ticks()), at);
         let fine = Timestamp::from_ticks(at.ticks() + 1234567);
-        assert_eq!(fine.to_contract_string(), "2026-01-01T01:00:01.1234567+00:00");
+        assert_eq!(
+            fine.to_contract_string(),
+            "2026-01-01T01:00:01.1234567+00:00"
+        );
         // 2026-01-01T01:00:01Z in .NET ticks.
         assert_eq!(at.ticks(), 639_028_260_010_000_000);
     }
 
     #[test]
     fn filetime_epoch() {
-        assert_eq!(Timestamp::from_ticks(filetime_to_ticks(0)).to_contract_string(), "1601-01-01T00:00:00+00:00");
+        assert_eq!(
+            Timestamp::from_ticks(filetime_to_ticks(0)).to_contract_string(),
+            "1601-01-01T00:00:00+00:00"
+        );
     }
 }

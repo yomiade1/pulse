@@ -17,8 +17,19 @@ pub struct Metric {
 }
 
 impl Metric {
-    pub fn new(value: Option<f64>, unit: &str, source: impl Into<String>, status: impl Into<String>) -> Self {
-        Self { value, unit: unit.into(), source: source.into(), status: status.into(), measured_at: None }
+    pub fn new(
+        value: Option<f64>,
+        unit: &str,
+        source: impl Into<String>,
+        status: impl Into<String>,
+    ) -> Self {
+        Self {
+            value,
+            unit: unit.into(),
+            source: source.into(),
+            status: status.into(),
+            measured_at: None,
+        }
     }
 
     /// An available reading.
@@ -263,7 +274,10 @@ pub struct ActionResult {
 
 impl ActionResult {
     pub fn new(status: &str, message: impl Into<String>) -> Self {
-        Self { status: status.into(), message: message.into() }
+        Self {
+            status: status.into(),
+            message: message.into(),
+        }
     }
 }
 

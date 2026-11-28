@@ -70,7 +70,11 @@ pub(crate) unsafe fn pwstr(p: PWSTR) -> Option<String> {
 pub(crate) fn message(e: &windows::core::Error) -> String {
     let text = e.message();
     let text = text.trim_end();
-    if text.is_empty() { format!("Windows error 0x{:08x}", e.code().0) } else { text.to_owned() }
+    if text.is_empty() {
+        format!("Windows error 0x{:08x}", e.code().0)
+    } else {
+        text.to_owned()
+    }
 }
 
 /// String form of a SID.
@@ -101,7 +105,14 @@ pub(crate) fn token_user_sid(process: HANDLE) -> Option<String> {
             return None;
         }
         let mut buffer = vec![0u64; (size as usize).div_ceil(8)];
-        GetTokenInformation(token.0, TokenUser, Some(buffer.as_mut_ptr().cast()), size, &mut size).ok()?;
+        GetTokenInformation(
+            token.0,
+            TokenUser,
+            Some(buffer.as_mut_ptr().cast()),
+            size,
+            &mut size,
+        )
+        .ok()?;
         let user = &*(buffer.as_ptr() as *const TOKEN_USER);
         sid_string(user.User.Sid)
     }
@@ -121,11 +132,48 @@ pub fn handle_owner_sid(handle: HANDLE) -> Option<String> {
     let mut descriptor = PSECURITY_DESCRIPTOR::default();
     // SAFETY: out-pointers reference locals; the descriptor is freed with LocalFree and `owner` points into it.
     unsafe {
-        if GetSecurityInfo(handle, SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION, Some(&mut owner), None, None, None, Some(&mut descriptor)).is_err() {
+        if GetSecurityInfo(
+            handle,
+            SE_KERNEL_OBJECT,
+            OWNER_SECURITY_INFORMATION,
+            Some(&mut owner),
+            None,
+            None,
+            None,
+            Some(&mut descriptor),
+        )
+        .is_err()
+        {
             return None;
         }
-        let sid = if owner.is_invalid() { None } else { sid_string(owner) };
+        let sid = if owner.is_invalid() {
+            None
+        } else {
+            sid_string(owner)
+        };
         let _ = LocalFree(Some(HLOCAL(descriptor.0)));
         sid
+    }
+}
+
+/// Holds the per-user single-instance mutex shared with the 0.2.1 desktop.
+pub struct InstanceLock(#[allow(dead_code)] Owned);
+
+// SAFETY: the mutex handle is only closed on drop.
+unsafe impl Send for InstanceLock {}
+
+/// Takes `Local\PulseWindows-<SID>`. `None` when another Pulse host or desktop already holds it.
+pub fn acquire_instance_lock() -> Option<InstanceLock> {
+    use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
+    use windows::Win32::System::Threading::CreateMutexW;
+    let name = wide(&format!(r"Local\PulseWindows-{}", current_user_sid()?));
+    // SAFETY: name is NUL-terminated; the handle is owned.
+    unsafe {
+        let handle = CreateMutexW(None, true, windows::core::PCWSTR(name.as_ptr())).ok()?;
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            let _ = CloseHandle(handle);
+            return None;
+        }
+        Some(InstanceLock(Owned(handle)))
     }
 }
