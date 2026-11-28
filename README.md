@@ -1,6 +1,6 @@
 # Pulse Windows
 
-A native Windows reconstruction inspired by the supplied Vitals references. Original C#/WPF implementation; no Mac binaries, branding, screenshots, licensing or update services are bundled. Working release: **0.2.0 preview**. Target: Windows 11 x64.
+A native Windows reconstruction inspired by the supplied Vitals references. Original C#/WPF implementation; no Mac binaries, branding, screenshots, licensing or update services are bundled. Working release: **0.2.1 preview**. Target: Windows 11 x64.
 
 ## Run
 
@@ -10,7 +10,9 @@ Optional per-user installation: run `powershell -File Install-Pulse.ps1`. It cop
 
 Closing the main window leaves the collector in the notification area. Click its icon for a live flyout; right-click for Open/Quit. **Quit** stops collection and releases the pipe, database and counters. Settings offers opt-in **Start Pulse when I sign in** (a per-user `HKCU\...\Run` entry that starts in the notification area) and opt-in notifications for sustained high CPU/memory (two observed minutes, 30-minute cooldown) and low disk space.
 
-A failed UI action (for example exporting over a file that is open elsewhere) is reported and logged to `%LOCALAPPDATA%/PulseWindows/error.log` (rotated at 1 MiB); it no longer closes Pulse. Collector, history, discovery and IPC loops retry after failures and report their current health in the status line and in `status`.
+A failed UI action (for example exporting over a file that is open elsewhere) is logged to `%LOCALAPPDATA%/PulseWindows/error.log` (rotated at 1 MiB) and shown as one notification-area notice; a fault that repeats is shown once per 10 minutes, with at most one notice every 30 seconds, instead of a dialog per occurrence. It does not close Pulse. Collector, history, discovery and IPC loops retry after failures and report their current health in the status line and in `status`.
+
+Recovery (0.2.1): if `settings.json` cannot be read, Pulse restores `settings.json.bak`, or falls back to defaults when the backup is unusable too, keeps the damaged file as `settings.json.damaged` and tells you. If the history database is damaged it is renamed to `history.db.corrupt-<time>` and a new one is started; other history failures are retried with a back-off of 5 seconds up to 10 minutes. A history written by a newer Pulse is left untouched and recording pauses. Schema upgrades run as explicit, numbered migrations. Quit finishes within a few seconds even if a provider is stuck.
 
 ## Implemented
 
@@ -32,7 +34,7 @@ A failed UI action (for example exporting over a file that is open elsewhere) is
 
 ## CLI and MCP
 
-First enable local integrations in Settings. Use `artifacts/Pulse-Windows/Pulse.Cli.exe help` for commands. JSON is canonical and includes protocol version, data or a tagged error. `status` is a compact summary (metrics, counts, five busiest apps, `stale` flag and collector `health`); `snapshot` returns the full collector record. `top`, `processes` and `ports` accept `--limit` and `--filter` and support CSV (fields are quoted and spreadsheet formula prefixes neutralized); `history` accepts `--hours` (1–720). `--watch` refreshes until Ctrl+C. Responses disclose total and omitted rows. Example:
+First enable local integrations in Settings. The local pipe exists only while integrations are enabled; with them off, the CLI exits with code 3 ("Cannot query Pulse") and MCP tools return an error result. Use `artifacts/Pulse-Windows/Pulse.Cli.exe help` for commands. JSON is canonical and includes protocol version, data or a tagged error. `status` is a compact summary (metrics, counts, five busiest apps, `stale` flag and collector `health`); `snapshot` returns the full collector record. `top`, `processes` and `ports` accept `--limit` and `--filter` and support CSV (fields are quoted and spreadsheet formula prefixes neutralized); `history` accepts `--hours` (1–720). `--watch` refreshes until Ctrl+C. Responses disclose total and omitted rows. Example:
 
 ```powershell
 .\artifacts\Pulse-Windows\Pulse.Cli.exe top --limit 10 --csv
@@ -54,6 +56,8 @@ Pinned SDK: .NET **10.0.403** in `global.json`. A project-local SDK was download
 powershell -File Build.ps1 -Test
 powershell -File Build.ps1 -Publish
 ```
+
+`-Test` runs two suites. `tests/Pulse.UnitTests` covers pure logic (accounting, thresholds, CSV, argument validation, history aggregation and migrations on a temporary database, settings recovery, the kill-guard rules in [docs/KILL-GUARD.md](docs/KILL-GUARD.md)) and the contract fixtures; it needs no test framework package and also runs on Linux (`dotnet build Pulse.slnx -c Release -p:EnableWindowsTargeting=true -p:RestoreSources=https://api.nuget.org/v3/index.json`, which fetches the Windows targeting pack, then `dotnet tests/Pulse.UnitTests/bin/Release/net10.0-windows/Pulse.UnitTests.dll`). `tests/Pulse.Tests` is the native integration suite. The CLI/MCP contract is fixed by language-neutral fixtures in [tests/contracts](tests/contracts/README.md); CI fails when the code and the fixtures disagree.
 
 The publish step obtains official .NET runtime packs from NuGet when not cached, with NuGet vulnerability auditing enabled. It does not install unrelated software. The version is defined once in `Directory.Build.props`. The app icon is generated by `tools/New-PulseIcon.ps1`. Tests use real Windows counters, temporary SQLite files, disposable loopback listeners and one owned test child for guarded termination. Some restricted execution sandboxes virtualize listeners so both IP Helper and `netstat` omit them; run native integration tests in an ordinary user session. No user app is terminated by tests. UI smoke mode: `Pulse.Desktop.exe --smoke <output-directory>`; use `PULSE_DATA_DIR` to select isolated test storage.
 
