@@ -197,3 +197,47 @@ test.describe('port safety', () => {
     await expect(actions.getByRole('button', { name: /Open http/ })).toHaveCount(0);
   });
 });
+
+test.describe('process tree', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('Tree lists children under their parents', async ({ page }) => {
+    await open(page, 'processes');
+    await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Tree' }).click();
+    const table = page.getByRole('table', { name: 'Process tree' });
+    await expect(table.locator('tbody tr').first()).toBeVisible();
+    const names = await table.locator('tbody tr td.name').allInnerTexts();
+    const chrome = names.findIndex((n) => n.trim() === '↳ chrome.exe');
+    expect(chrome).toBeGreaterThan(0);
+    expect(names[chrome + 1]).toContain('↳ chrome.exe');
+    expect((await calls(page, 'process_tree')).length).toBeGreaterThan(0);
+    await audit(page, 'process tree');
+  });
+
+  test('End tree confirms with the root name and lists the members', async ({ page }) => {
+    await open(page, 'processes');
+    await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Tree' }).click();
+    const table = page.getByRole('table', { name: 'Process tree' });
+    await table.locator('tbody tr').filter({ has: page.locator('td.name', { hasText: /^\s*chrome\.exe\s*$/ }) }).first().click();
+    await page.getByRole('button', { name: 'End process tree…' }).click();
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toContainText('End chrome.exe and the 5 processes it started?');
+    const confirm = dialog.getByRole('button', { name: 'End all 6' });
+    await expect(confirm).toHaveAttribute('aria-disabled', 'true');
+    await dialog.getByRole('textbox').fill('chrome.exe');
+    await audit(page, 'end tree confirmation');
+    await confirm.click();
+    await expect(page.getByText(/all 6 processes in the tree/)).toBeVisible();
+    expect((await calls(page, 'end_tree')).map((c) => c.args?.confirmation)).toEqual(['chrome.exe']);
+  });
+
+  test('a protected member blocks the whole tree and is named', async ({ page }) => {
+    await open(page, 'processes');
+    await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Tree' }).click();
+    await page.getByRole('table', { name: 'Process tree' }).locator('tbody tr').filter({ hasText: 'WindowsTerminal.exe' }).first().click();
+    await page.getByRole('button', { name: 'End process tree…' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Pulse won’t end this tree.' })).toContainText('pulse-app.exe');
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    expect(await calls(page, 'end_tree')).toEqual([]);
+  });
+});

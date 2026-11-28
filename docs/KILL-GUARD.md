@@ -42,3 +42,17 @@ Force ends only the verified instance, never its descendants. Each attempt and r
 ## Not exposed to integrations
 
 `can-quit` (assessment only) is a CLI operation and is not an MCP tool. No IPC, CLI or MCP operation can execute an action; only the desktop can, after confirmation.
+
+## Ending a process tree (1.0, desktop only)
+
+The inspector offers **End process tree…** for a process that has descendants. Parent links come from each process's recorded parent PID and are kept only when the parent is in the same snapshot and was created no later than the child (a reused PID names a newer process, so it cannot be the parent). Rules, in order (`tree::plan`, `Engine::execute_tree`):
+
+| # | Rule | Refusal |
+|---|---|---|
+| 10 | Human confirmation and the **root's** exact name typed (rules 8 and 9, applied to the root) | as rules 8 and 9 |
+| 11 | Every member, the root included, is assessed on its live instance (rules 1–7); any `blocked` member refuses the whole request, naming each protected member and its reasons | `Nothing was ended. <name> (PID n) is protected: <reasons> …` |
+| 12 | At most 256 processes per request | `This tree has more than 256 processes; end it from its own tools.` |
+
+When every member passes, members are ended children first and the root last, each through the single-process `execute` (force), which assesses the live instance again and writes its own audit entry. The result reports how many were ended and names any that were not. The confirmation is the same component as for one process (`ConfirmEnd.svelte`) and lists the members. No IPC, CLI or MCP operation can end a tree, or show the tree's assessment.
+
+Tests: `tree::tests` (links and ordering, children-first order, a protected member or a reused PID blocks the whole tree, the root's exact name is required, size limit).

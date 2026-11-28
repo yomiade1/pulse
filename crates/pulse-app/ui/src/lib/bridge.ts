@@ -4,7 +4,7 @@ import { transport } from '$bridge';
 import type {
   ActionAssessment, ActionResult, Alert, AgentInventory, AppHourPoint, RangeReport, AudioSession, BluetoothDevice, Bootstrap,
   ContainerInventory, FieldErrors, HealthReport, HistoryReport, PortInventory, ProcessDetail,
-  PolicyView, ProjectInventory, Settings, Snapshot, StartupState, UpdateStatus, WakeReport,
+  PolicyView, ProjectInventory, TreeAssessment, TreeLink, Settings, Snapshot, StartupState, UpdateStatus, WakeReport,
 } from './types';
 
 export interface Transport {
@@ -56,6 +56,9 @@ export const api = {
   inspect: (pid: number, created: string, args: boolean) =>
     call<ProcessDetail>('inspect', { pid, created, arguments: args }),
   assess: (pid: number, created: string) => call<ActionAssessment>('assess', { pid, created }),
+  processTree: () => call<TreeLink[]>('process_tree'),
+  assessTree: (pid: number, created: string) => call<TreeAssessment>('assess_tree', { pid, created }),
+  endTree: (pid: number, created: string, confirmation: string) => call<ActionResult>('end_tree', { pid, created, confirmation }),
   endProcess: (pid: number, created: string, force: boolean, confirmation: string | null) =>
     call<ActionResult>('end_process', { pid, created, force, confirmation }),
   /** Rejects with FieldErrors. */

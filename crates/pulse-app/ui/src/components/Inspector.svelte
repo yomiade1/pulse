@@ -7,7 +7,7 @@
   import { router } from '../lib/nav.svelte';
   import { app, appIdentity } from '../lib/state.svelte';
   import { toast } from '../lib/ui.svelte';
-  import type { ActionAssessment, ProcessDetail, ProcessRow } from '../lib/types';
+  import type { TreeAssessment, ActionAssessment, ProcessDetail, ProcessRow } from '../lib/types';
   import ConfirmEnd from './ConfirmEnd.svelte';
   import Icon from './Icon.svelte';
 
@@ -29,7 +29,9 @@
   let assessment = $state.raw<ActionAssessment | null>(null);
   let commandLine = $state<string | null>(null);
   let commandLoading = $state(false);
-  let confirm = $state<'graceful' | 'force' | null>(null);
+  let confirm = $state<'graceful' | 'force' | 'tree' | null>(null);
+  let children = $state(0);
+  let tree = $state.raw<TreeAssessment | null>(null);
   let busy = $state(false);
   let heading = $state<HTMLHeadingElement>();
   let loadedFor = '';
@@ -44,7 +46,13 @@
     assessment = null;
     commandLine = null;
     confirm = null;
+    children = 0;
+    tree = null;
     const { pid, created } = target;
+    api.processTree().then(
+      (links) => { if (loadedFor === k) children = links.filter((l) => l.parentPid === pid && l.parentCreated === created).length; },
+      () => {},
+    );
     api.inspect(pid, created, false).then(
       (d) => { if (loadedFor === k) detail = d; },
       (e) => { if (loadedFor === k) detailError = message(e); },
@@ -85,8 +93,36 @@
     }
   }
 
+  async function prepareTree() {
+    if (target?.kind !== 'process') return;
+    try {
+      tree = await api.assessTree(target.pid, target.created);
+      if (tree.allowed) confirm = 'tree';
+    } catch (e) {
+      toast(message(e), { tone: 'error' });
+    }
+  }
+
+  async function endTree(confirmation: string | null) {
+    if (target?.kind !== 'process' || !confirmation) return;
+    busy = true;
+    try {
+      const r = await api.endTree(target.pid, target.created, confirmation);
+      const ok = r.Status === 'requested';
+      toast(r.Message, { tone: ok ? 'info' : 'error' });
+      confirm = null;
+      tree = null;
+      if (ok) closeInspector();
+    } catch (e) {
+      toast(message(e), { tone: 'error' });
+    } finally {
+      busy = false;
+    }
+  }
+
   async function end(confirmation: string | null) {
     if (target?.kind !== 'process' || !confirm) return;
+    if (confirm === 'tree') return endTree(confirmation);
     busy = true;
     const force = confirm === 'force';
     try {
@@ -225,7 +261,8 @@
           {#if !proc}
             <p class="muted">This process has exited.</p>
           {:else if confirm}
-            <ConfirmEnd name={proc.Name} mode={confirm} style={app.confirmStyle} {busy} onconfirm={end} oncancel={() => (confirm = null)} />
+            <ConfirmEnd name={proc.Name} mode={confirm} style={app.confirmStyle} {busy} members={tree?.members.map((m) => `${m.name} (PID ${m.pid})`) ?? []}
+              onconfirm={end} oncancel={() => { confirm = null; tree = null; }} />
           {:else if !assessment}
             <p class="muted">Checking whether Pulse can end this process…</p>
           {:else if assessment.Verdict === 'blocked'}
@@ -242,7 +279,17 @@
             <div class="actions">
               {#if assessment.GracefulAvailable}<button type="button" class="btn" onclick={() => (confirm = 'graceful')}>Close window</button>{/if}
               {#if assessment.ForceAvailable}<button type="button" class="btn" onclick={() => (confirm = 'force')}>End process…</button>{/if}
+              {#if assessment.ForceAvailable && children > 0}<button type="button" class="btn" onclick={prepareTree}>End process tree…</button>{/if}
             </div>
+            {#if tree && !tree.allowed}
+              <div class="insight flush" role="status">
+                <Icon name="shield" />
+                <div>
+                  <p><b>Pulse won’t end this tree.</b> Every process in it must be safe to end.</p>
+                  <ul class="muted reasons">{#each tree.reasons as reason (reason)}<li>{reason}</li>{/each}</ul>
+                </div>
+              </div>
+            {/if}
             <p class="muted small mt8">{assessment.Reasons[0] ?? ''}</p>
           {/if}
         </section>

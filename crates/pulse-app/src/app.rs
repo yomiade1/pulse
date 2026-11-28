@@ -152,6 +152,9 @@ pub fn run(launch: Launch) {
             history_range,
             app_history,
             open_local_port,
+            process_tree,
+            assess_tree,
+            end_tree,
         ])
         .on_window_event(window_event)
         .setup(move |app| {
@@ -1285,4 +1288,35 @@ async fn open_local_port(port: i64) -> Result<(), String> {
         return Err("That port cannot be opened.".into());
     };
     blocking(move || registry::open_url(&url)).await
+}
+
+#[tauri::command]
+async fn process_tree(core: Shared<'_>) -> Result<Vec<pulse_engine::tree::TreeLink>, String> {
+    let e = core.engine()?;
+    blocking(move || Ok(e.process_tree())).await
+}
+
+#[tauri::command]
+async fn assess_tree(
+    core: Shared<'_>,
+    pid: i32,
+    created: String,
+) -> Result<pulse_engine::tree::TreeAssessment, String> {
+    let e = core.engine()?;
+    let row = bridge::find_process(e.current().as_deref(), pid, &created)?;
+    blocking(move || Ok(e.assess_tree(&row))).await
+}
+
+/// Ends a process and its descendants after the person confirmed with the root's exact name. The engine
+/// re-assesses every member and refuses the whole request if any is protected.
+#[tauri::command]
+async fn end_tree(
+    core: Shared<'_>,
+    pid: i32,
+    created: String,
+    confirmation: Option<String>,
+) -> Result<ActionResult, String> {
+    let e = core.engine()?;
+    let row = bridge::find_process(e.current().as_deref(), pid, &created)?;
+    blocking(move || Ok(e.execute_tree(&row, true, confirmation.as_deref()))).await
 }

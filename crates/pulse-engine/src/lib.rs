@@ -26,6 +26,7 @@ pub mod settings;
 pub mod text;
 pub mod thresholds;
 pub mod time;
+pub mod tree;
 
 pub use engine::{Engine, EngineOptions, Event, Sampler};
 pub use model::*;

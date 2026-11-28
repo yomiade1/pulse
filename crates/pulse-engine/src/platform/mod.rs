@@ -91,6 +91,10 @@ mod fallback {
         None
     }
 
+    pub fn parent_pids() -> std::collections::HashMap<i32, i32> {
+        std::collections::HashMap::new()
+    }
+
     pub fn read_firewall() -> Result<crate::firewall::Facts, String> {
         Err(UNSUPPORTED.into())
     }

@@ -131,3 +131,29 @@ pub fn stem(path: &str) -> String {
         None => file.to_owned(),
     }
 }
+
+/// Every process's recorded parent PID, from one Toolhelp snapshot.
+pub fn parent_pids() -> std::collections::HashMap<i32, i32> {
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+    let mut out = std::collections::HashMap::new();
+    // SAFETY: the snapshot handle is owned and closed; the entry is sized as the API requires.
+    unsafe {
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return out;
+        };
+        let _owned = super::Owned(snap);
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut more = Process32FirstW(snap, &mut entry).is_ok();
+        while more {
+            out.insert(entry.th32ProcessID as i32, entry.th32ParentProcessID as i32);
+            more = Process32NextW(snap, &mut entry).is_ok();
+        }
+    }
+    out
+}

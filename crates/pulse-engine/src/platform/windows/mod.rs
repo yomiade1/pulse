@@ -21,6 +21,7 @@ pub use docker::read_containers;
 pub use firewall::read_firewall;
 pub use guard::{assess, execute};
 pub use ports::read_ports;
+pub use process::parent_pids;
 pub use registry::read_policy_value;
 pub use wake::wake_report;
 

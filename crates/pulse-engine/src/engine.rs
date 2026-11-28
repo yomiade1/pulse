@@ -512,6 +512,95 @@ impl Engine {
         platform::execute(row, force, &self.shared.store)
     }
 
+    /// Verified parent links for every process in the latest snapshot.
+    pub fn process_tree(&self) -> Vec<crate::tree::TreeLink> {
+        let Some(s) = self.current() else {
+            return Vec::new();
+        };
+        crate::tree::links(&s.processes, &platform::parent_pids())
+    }
+
+    fn tree_members(&self, root: &ProcessRow) -> Vec<ProcessRow> {
+        let Some(s) = self.current() else {
+            return Vec::new();
+        };
+        let links = crate::tree::links(&s.processes, &platform::parent_pids());
+        crate::tree::descendants(root, &s.processes, &links)
+    }
+
+    /// Assesses a process and every descendant on their live instances. Never terminates anything.
+    pub fn assess_tree(&self, root: &ProcessRow) -> crate::tree::TreeAssessment {
+        let members = self.tree_members(root);
+        let pairs: Vec<_> = members
+            .iter()
+            .take(crate::tree::MAX_MEMBERS)
+            .map(|m| (m.clone(), platform::assess(m)))
+            .collect();
+        let extra = members.len().saturating_sub(pairs.len());
+        let mut a = crate::tree::assess(root, platform::assess(root), &pairs);
+        if extra > 0 {
+            a.allowed = false;
+            a.reasons
+                .push(format!("{extra} more processes were not assessed."));
+        }
+        a
+    }
+
+    /// Ends a process and its descendants (force), children first, after human confirmation with the root's
+    /// exact name. Every member is re-assessed now, and nothing is ended unless all pass; each member is then
+    /// ended through the same guarded path as a single process, which checks it once more. Desktop only.
+    pub fn execute_tree(
+        &self,
+        root: &ProcessRow,
+        human_confirmed: bool,
+        confirmation_name: Option<&str>,
+    ) -> ActionResult {
+        if let Some(refused) =
+            crate::guard::precheck(root, true, human_confirmed, confirmation_name)
+        {
+            return refused;
+        }
+        let members = self.tree_members(root);
+        let assessment = self.assess_tree(root);
+        let order = match crate::tree::plan(
+            root,
+            &assessment,
+            &members,
+            human_confirmed,
+            confirmation_name,
+        ) {
+            Ok(o) => o,
+            Err(refused) => return refused,
+        };
+        let total = order.len();
+        let mut ended = 0;
+        let mut problems = Vec::new();
+        for m in &order {
+            let r = platform::execute(m, true, &self.shared.store);
+            if r.status == "requested" {
+                ended += 1;
+            } else {
+                problems.push(format!("{} (PID {}): {}", m.name, m.pid, r.message));
+            }
+        }
+        if problems.is_empty() {
+            ActionResult::new(
+                "requested",
+                format!(
+                    "Termination requested for all {total} processes in the tree, children first."
+                ),
+            )
+        } else {
+            ActionResult::new(
+                if ended == 0 { "failed" } else { "partial" },
+                format!(
+                    "Ended {ended} of {total}. Not ended: {}",
+                    problems.join("; ")
+                ),
+            )
+        }
+    }
+
     pub fn wake_report(&self) -> WakeReport {
         platform::wake_report()
     }

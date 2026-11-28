@@ -389,3 +389,25 @@ export interface HealthReport {
 
 /** Field name to message; the empty key is a message for the whole change. */
 export type FieldErrors = Record<string, string>;
+
+export interface TreeLink {
+  pid: number;
+  created: string;
+  parentPid: number | null;
+  parentCreated: string | null;
+}
+
+export interface TreeMember {
+  pid: number;
+  created: string;
+  name: string;
+  verdict: string;
+  reasons: string[];
+}
+
+export interface TreeAssessment {
+  root: ActionAssessment;
+  members: TreeMember[];
+  allowed: boolean;
+  reasons: string[];
+}

@@ -95,6 +95,52 @@ function detail(p: ProcessRow, args: boolean): ProcessDetail {
   };
 }
 
+// A plausible tree for the recording: within an app the oldest process starts the others; apps started after
+// explorer.exe were started by it; a creation-time check keeps a newer "parent" out, as the engine does.
+function treeLinks() {
+  const procs = current().Processes;
+  const older = (a: ProcessRow, b: ProcessRow) => BigInt(a.Created) <= BigInt(b.Created);
+  const explorer = procs.find((p) => p.Name === 'explorer.exe');
+  const terminal = procs.find((p) => p.Name === 'WindowsTerminal.exe');
+  return procs.map((p) => {
+    if (p.Name === 'pulse-app.exe' && terminal && older(terminal, p)) return { pid: p.Pid, created: p.Created, parentPid: terminal.Pid, parentCreated: terminal.Created };
+    const sameApp = procs.filter((q) => q.Name === p.Name && q !== p && older(q, p) && q.Created !== p.Created);
+    const head = sameApp.sort((a, b) => (BigInt(a.Created) < BigInt(b.Created) ? -1 : 1))[0];
+    const parent = head ?? (explorer && explorer !== p && p.Pid > 4 && p.Path && !/\\Windows\\/i.test(p.Path) && older(explorer, p) ? explorer : null);
+    return { pid: p.Pid, created: p.Created, parentPid: parent?.Pid ?? null, parentCreated: parent?.Created ?? null };
+  });
+}
+
+function treeMembers(root: ProcessRow): ProcessRow[] {
+  const links = treeLinks();
+  const procs = current().Processes;
+  const out: ProcessRow[] = [];
+  const walk = (pid: number, created: string) => {
+    for (const l of links.filter((x) => x.parentPid === pid && x.parentCreated === created)) {
+      walk(l.pid, l.created);
+      out.push(procs.find((q) => q.Pid === l.pid && q.Created === l.created)!);
+    }
+  };
+  walk(root.Pid, root.Created);
+  return out;
+}
+
+function assessTree(root: ProcessRow) {
+  const members = treeMembers(root).map((m) => {
+    const reason = protectedReason(m);
+    return { pid: m.Pid, created: m.Created, name: m.Name, verdict: reason ? 'blocked' : 'human_review', reasons: [reason ?? 'Unsaved work and child processes are unknown; confirm before ending it.'] };
+  });
+  const rootReason = protectedReason(root);
+  const reasons = [
+    ...(rootReason ? [`${root.Name} (PID ${root.Pid}) is protected: ${rootReason}`] : []),
+    ...members.filter((m) => m.verdict === 'blocked').map((m) => `${m.name} (PID ${m.pid}) is protected: ${m.reasons.join('; ')}`),
+  ];
+  return {
+    root: { Pid: root.Pid, Created: root.Created, Verdict: rootReason ? 'blocked' : 'human_review', Reasons: [rootReason ?? 'Unsaved work'], GracefulAvailable: false, ForceAvailable: !rootReason },
+    members, allowed: reasons.length === 0, reasons,
+  };
+}
+
 const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   bootstrap: () => {
     if (scenario === 'blocked') {
@@ -148,6 +194,16 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
       Reasons: [reason ?? 'Unsaved work and child processes are unknown; confirm before ending it.'],
       GracefulAvailable: !reason && /chrome|Code|slack|Spotify/.test(p.Name), ForceAvailable: !reason,
     };
+  },
+  process_tree: () => treeLinks(),
+  assess_tree: (a) => assessTree(find(a.pid as number, a.created as string)),
+  end_tree: (a) => {
+    const root = find(a.pid as number, a.created as string);
+    if (a.confirmation !== root.Name) return { Status: 'refused', Message: 'Type the exact process name to confirm force termination' };
+    const t = assessTree(root);
+    if (!t.allowed) return { Status: 'refused', Message: `Nothing was ended. ${t.reasons.join(' ')}` };
+    for (const m of [...treeMembers(root), root]) ended.add(`${m.Pid}:${m.Created}`);
+    return { Status: 'requested', Message: `Termination requested for all ${t.members.length + 1} processes in the tree, children first.` };
   },
   end_process: (a) => {
     const p = find(a.pid as number, a.created as string);
