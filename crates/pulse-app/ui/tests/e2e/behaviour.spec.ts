@@ -148,7 +148,7 @@ test('the navigation becomes a menu at narrow widths', async ({ browser }) => {
 test('history exports CSV with a toast that can show the file', async ({ page }) => {
   await open(page, 'history');
   await page.getByRole('group', { name: 'Period' }).getByRole('button', { name: '7 days' }).click();
-  await expect(page.getByRole('img', { name: /over the last 7 days/ })).toBeVisible();
+  await expect(page.getByRole('img', { name: /for the last 7 days/ })).toBeVisible();
   await page.getByRole('button', { name: 'Export CSV' }).click();
   const toast = page.getByRole('status').locator('.toast', { hasText: 'pulse-history-168h' });
   await expect(toast).toBeVisible();

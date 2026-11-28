@@ -32,7 +32,7 @@
     { key: 'port', label: 'Port', numeric: true, mono: true, value: (r) => r.Port, text: (r) => String(r.Port) },
     { key: 'proto', label: 'Protocol', value: (r) => r.Protocol, text: (r) => r.Protocol },
     { key: 'reach', label: 'Reachable from', value: (r) => r.Binding, text: () => '', chip: (r) => reach[r.Binding] ?? { label: r.Binding, tone: '' } },
-    { key: 'fw', label: 'Firewall', value: (r) => exposure(r).label, text: (r) => exposure(r).label, chip: (r) => r.Binding === 'loopback' ? null : { label: exposure(r).label, tone: exposure(r).tone } },
+    { key: 'fw', label: 'Firewall', value: (r) => exposure(r).label, text: () => '', chip: (r) => ({ label: exposure(r).label, tone: r.Binding === 'loopback' ? '' : exposure(r).tone }) },
     { key: 'addr', label: 'Address', mono: true, value: (r) => r.Address, text: (r) => r.Address },
     { key: 'proc', label: 'Process', cls: 'name', value: (r) => r.Process, text: (r) => r.Process ?? 'Unknown' },
     { key: 'pid', label: 'PID', numeric: true, value: (r) => r.Pid, text: (r) => String(r.Pid) },
