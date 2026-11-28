@@ -135,3 +135,33 @@ test.describe('history zoom', () => {
     await expect(page.getByText(/^Showing /)).toBeVisible();
   });
 });
+
+test.describe('alert rules', () => {
+  test('thresholds, app rules and volume overrides save as one rule set', async ({ page }) => {
+    await open(page, 'settings');
+    const cpu = page.getByRole('group', { name: 'Machine CPU' });
+    await cpu.getByRole('spinbutton').fill('70');
+    await cpu.getByRole('spinbutton').press('Tab');
+    let last = (await calls(page, 'configure')).at(-1)?.args as { patch: { AlertRules: { Cpu: { Threshold: number } } } };
+    expect(last.patch.AlertRules.Cpu.Threshold).toBe(70);
+    await cpu.getByRole('combobox').selectOption({ label: '5 minutes' });
+    await page.getByRole('textbox', { name: 'Program file' }).fill('chrome.exe');
+    await page.getByRole('button', { name: 'Add rule' }).click();
+    await expect(page.getByRole('list', { name: 'App rules' }).getByText('chrome.exe')).toBeVisible();
+    await page.getByRole('combobox', { name: 'Rule for D:\\' }).selectOption('off');
+    last = (await calls(page, 'configure')).at(-1)?.args as never;
+    const rules = (last as unknown as { patch: { AlertRules: { Cpu: { Seconds: number }; Apps: { Name: string }[]; VolumeOverrides: { Root: string; Enabled: boolean }[] } } }).patch.AlertRules;
+    expect(rules.Cpu.Seconds).toBe(300);
+    expect(rules.Apps.map((a) => a.Name)).toEqual(['node.exe', 'chrome.exe']);
+    expect(rules.VolumeOverrides).toEqual([{ Root: 'D:\\', Enabled: false, FreeGb: 10 }]);
+    await audit(page, 'alert rules');
+  });
+
+  test('an out-of-range threshold is explained next to the rules', async ({ page }) => {
+    await open(page, 'settings');
+    const cpu = page.getByRole('group', { name: 'Machine CPU' }).getByRole('spinbutton');
+    await cpu.fill('150');
+    await cpu.press('Tab');
+    await expect(page.getByRole('alert').filter({ hasText: 'between 1 and 100' })).toBeVisible();
+  });
+});

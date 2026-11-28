@@ -1,5 +1,6 @@
 <script lang="ts">
   // Changes apply as they are made; a value that cannot be used is explained next to its control (U5).
+  import AlertRulesEditor from '../components/AlertRules.svelte';
   import Icon from '../components/Icon.svelte';
   import Segmented from '../components/Segmented.svelte';
   import Switch from '../components/Switch.svelte';
@@ -116,8 +117,12 @@
     <section class="panel" aria-labelledby="a-h">
       <header><h2 id="a-h">Alerts</h2></header>
       <Switch checked={s.Alerts} label="Tell me about sustained problems"
-        description="After two minutes of CPU above 85%, memory above 90%, or a volume with less than 10 GB free; at most once every 30 minutes for each. Alerts appear inside Pulse; Windows notifications come with the installer."
+        description={app.notifications
+          ? 'As Windows notifications with an Open button, and in Needs attention.'
+          : 'Inside Pulse and in Needs attention. Windows notifications need Pulse to be installed with its installer.'}
         onchange={(v) => set({ Alerts: v })} />
+      <AlertRulesEditor rules={s.AlertRules} volumes={app.snapshot?.Volumes ?? []} error={errors.AlertRules ?? null}
+        onchange={(r) => set({ AlertRules: r })} />
     </section>
 
     <section class="panel" aria-labelledby="p-h">

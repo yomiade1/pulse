@@ -169,6 +169,10 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
           else if (/missing/i.test(root)) errors[k] = `The folder “${root}” does not exist.`;
         }
       }
+      if (k === 'AlertRules') {
+        const r = v as Settings['AlertRules'];
+        if (!(r.Cpu.Threshold >= 1 && r.Cpu.Threshold <= 100) || !(r.Memory.Threshold >= 1 && r.Memory.Threshold <= 100)) errors[k] = 'Choose a percentage between 1 and 100.';
+      }
       if (k === 'IntervalSeconds' && !((v as number) >= 1 && (v as number) <= 10)) errors[k] = 'Choose an update speed between 1 and 10 seconds.';
     }
     if (Object.keys(errors).length) throw errors;

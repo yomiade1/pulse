@@ -440,7 +440,9 @@ impl Engine {
     }
 
     pub fn insights(&self) -> Vec<String> {
-        self.shared.thresholds.describe(self.current().as_deref())
+        self.shared
+            .thresholds
+            .describe(self.current().as_deref(), &self.settings().alert_rules)
     }
 
     pub fn history_path(&self) -> PathBuf {
@@ -724,7 +726,7 @@ fn sample_loop(s: &Shared) {
                     if retry.ready(Timestamp::now()) {
                         history = record_history(s, history, &snapshot, &mut retry);
                     }
-                    for alert in s.thresholds.observe(&snapshot) {
+                    for alert in s.thresholds.observe(&snapshot, &s.settings().alert_rules) {
                         s.emit(Event::Alert(alert));
                     }
                     s.emit(Event::Snapshot(snapshot));

@@ -317,3 +317,11 @@ ul.reasons { margin: 4px 0 0; padding-left: 18px; }
 .zoombar .grow { flex: 1; min-width: 12ch; }
 .app-series { padding: 0 0 8px; }
 @media (forced-colors: active) { .chartbox .sel { background: Highlight; opacity: .3; border-color: Highlight; } }
+.rules fieldset.rule { border: 0; margin: 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.rules fieldset.rule legend { float: left; min-width: 14ch; font-weight: 500; padding: 0; }
+.rules label { display: inline-flex; align-items: center; gap: 6px; }
+.rules input[type="number"], .rules .inline-input input[type="number"] { width: 8ch; min-width: 0; flex: none; }
+.rules .sub { font-size: 13px; font-weight: 600; margin: 0; padding: 12px 16px 4px; }
+.rules .app-add { flex-wrap: wrap; }
+.rules .app-add input:not([type="number"]) { flex: 1 1 18ch; }
+.rules .vol-rules .row, .rules .app-rule { gap: 10px; }
