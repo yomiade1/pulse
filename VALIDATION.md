@@ -2,7 +2,7 @@
 
 ## 0.3.0 desktop app (phase 3, 2026-11-28)
 
-Run by GitHub Actions in CI run [46197024572](https://github.com/yomiade1/pulse/actions/runs/46197024572) at commit `646cfc8` (all ten jobs passed); the final commit re-records screenshot baselines and is checked by the run listed in the delivery note. Also run on Linux during development: the Rust tests, clippy for `x86_64-pc-windows-gnu` (the Windows code was compiled there, not run), `cargo deny`, and the whole frontend suite.
+Run by GitHub Actions in CI run [46197024572](https://github.com/yomiade1/pulse/actions/runs/46197024572) at commit `646cfc8` (all ten jobs passed) and again at `d66b3c3` in run [46198292637](https://github.com/yomiade1/pulse/actions/runs/46198292637) (status-line spacing fix; all jobs passed). Also run on Linux during development: the Rust tests, clippy for `x86_64-pc-windows-gnu` (the Windows code was compiled there, not run), `cargo deny`, and the whole frontend suite.
 
 - `app-windows` (`windows-latest`, 4 logical processors, screen 1024×768): `tauri build --no-bundle` for x64, then `tests/app/Smoke-App.ps1` on a fresh data directory with integrations turned on in `settings.json`. The main window opened (placed at 958×701, inside the work area), the CLI `status` reached the engine over the pipe and two replies 5 s apart carried different snapshot IDs, health `ok`. A screenshot of the real window is in the `app-smoke` artifact and `docs/screenshots/app-windows-ci-overview.png`. After WM_CLOSE the window closed, all six WebView2 processes exited, Pulse stayed running and the engine kept sampling. `pulse-app.exe --quit` ended the running copy in 0.05 s with exit code 0; no `error.log` was written.
 
