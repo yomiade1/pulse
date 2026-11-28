@@ -48,6 +48,16 @@ Creation ticks are serialized as decimal strings so JavaScript/MCP clients prese
 
 `awake` runs `powercfg /requests`, which Windows only permits for administrators. In a normal (non-elevated) session it returns `requires_elevation` immediately rather than failing slowly.
 
+## Rust engine (phase 2 preview)
+
+`crates/` holds a Rust replacement for `Pulse.Core` and `Pulse.Cli` behind the same pipe protocol (v2): `pulse-host` (headless engine and pipe server) and `pulse` (the CLI and `pulse --mcp`, same commands, options and exit codes; unknown options are rejected and `--name=value` is accepted). It reads and writes the same data root, `settings.json` and history database, so it can take over a 0.2.1 installation's data. The WPF desktop still uses its own C# host; do not run `pulse-host` and the desktop for the same user at the same time (the host refuses to start while the desktop holds its single-instance lock). Design, compatibility, contract additions and the parity and performance checks are described in [docs/RUST-ENGINE.md](docs/RUST-ENGINE.md).
+
+```powershell
+cargo build --release -p pulse-host -p pulse-cli
+.\target\release\pulse-host.exe          # integrations must be on in settings.json for the pipe to exist
+.\target\release\pulse.exe top --limit=5
+```
+
 ## Build and verify
 
 Pinned SDK: .NET **10.0.403** in `global.json`. A project-local SDK was downloaded to `.dotnet` during implementation; it is an ignored development dependency, not installed system-wide. Source projects use no NuGet package dependencies; SQLite is Windows' inbox `winsqlite3.dll`.

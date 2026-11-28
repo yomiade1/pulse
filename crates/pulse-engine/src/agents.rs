@@ -204,9 +204,7 @@ impl AgentScanner {
                     None => {
                         self.reads += 1;
                         let source = path.to_string_lossy().into_owned();
-                        let stamp = Timestamp::from_datetime(
-                            chrono::DateTime::<chrono::Utc>::from(modified),
-                        );
+                        let stamp = Timestamp::from_system_time(modified);
                         match read_prefix(&path) {
                             Ok(text) => {
                                 let session = text

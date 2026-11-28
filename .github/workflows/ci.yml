@@ -57,3 +57,139 @@ jobs:
             artifacts/Pulse-Windows-x64.zip
           if-no-files-found: warn
           retention-days: 14
+
+  # Rust engine, CLI and MCP (phase 2). Pure-logic crates and the in-process contract suite run on Linux;
+  # Windows jobs cover the Win32 code, the live contract replay, parity with the C# host and the budget.
+  rust-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Toolchain (rust-toolchain.toml)
+        run: rustup toolchain install 1.97.0 --profile minimal --component clippy --component rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Unit tests and in-process contract fixtures
+        run: cargo test --workspace --locked
+
+  rust-deny:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Licenses, advisories, bans and sources
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check
+
+  rust-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Toolchain (rust-toolchain.toml) with the ARM64 target
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal --component clippy --component rustfmt --target x86_64-pc-windows-msvc --target aarch64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'rustup failed' }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Clippy (including Win32 code)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Unit tests on Windows
+        run: cargo test --workspace --locked
+      - name: Build release x64
+        run: cargo build --release --locked --target x86_64-pc-windows-msvc -p pulse-host -p pulse-cli -p pulse-conformance
+      - name: Build release ARM64 (build only; no ARM64 runner)
+        run: cargo build --release --locked --target aarch64-pc-windows-msvc -p pulse-host -p pulse-cli
+      - name: Live contract replay against the Rust host
+        shell: pwsh
+        run: |
+          $bin = 'target/x86_64-pc-windows-msvc/release'
+          & "$bin/pulse-contracts.exe" --host "$bin/pulse-host.exe" --cli "$bin/pulse.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Contract replay failed' }
+      - name: Binary sizes
+        shell: pwsh
+        run: |
+          $rows = foreach ($t in 'x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc') { foreach ($b in 'pulse-host.exe', 'pulse.exe') { $f = Get-Item "target/$t/release/$b"; "| $t | $b | $([math]::Round($f.Length / 1KB)) KiB |" } }
+          @('## Rust binaries', '', '| Target | Binary | Size |', '|---|---|---|') + $rows -join "`n" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rust-windows-x64
+          path: |
+            target/x86_64-pc-windows-msvc/release/pulse-host.exe
+            target/x86_64-pc-windows-msvc/release/pulse.exe
+            target/x86_64-pc-windows-msvc/release/pulse-contracts.exe
+            target/x86_64-pc-windows-msvc/release/pulse-parity.exe
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rust-windows-arm64
+          path: |
+            target/aarch64-pc-windows-msvc/release/pulse-host.exe
+            target/aarch64-pc-windows-msvc/release/pulse.exe
+          retention-days: 14
+
+  rust-parity:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    needs: rust-windows
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          global-json-file: global.json
+      - name: Build the C# host
+        shell: powershell
+        run: ./Build.ps1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: rust-windows-x64
+          path: rust-bin
+      - name: C# and Rust hosts side by side
+        shell: pwsh
+        run: |
+          & rust-bin/pulse-parity.exe --host rust-bin/pulse-host.exe --csharp tests/Pulse.Tests/bin/Release/net10.0-windows/Pulse.Tests.exe --rounds 10 --out artifacts/parity
+          $code = $LASTEXITCODE
+          if (Test-Path artifacts/parity/parity-report.md) { Get-Content artifacts/parity/parity-report.md | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY }
+          if ($code -ne 0) { throw 'Parity check failed' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: parity-report
+          path: artifacts/parity/
+          if-no-files-found: warn
+          retention-days: 14
+
+  rust-performance:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    needs: rust-windows
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: rust-windows-x64
+          path: rust-bin
+      - name: Hidden host for 60 s (target under 0.5% CPU and 40 MB private memory)
+        shell: pwsh
+        run: ./tests/perf/Measure-RustHost.ps1 -HostExe rust-bin/pulse-host.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: perf-report
+          path: perf-report.json
+          if-no-files-found: warn
+          retention-days: 14

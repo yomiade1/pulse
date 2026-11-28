@@ -366,7 +366,7 @@ impl Drop for History {
 
 /// Moves a damaged database (and its WAL/SHM side files) aside. Returns the new name of the main file.
 pub fn quarantine(path: &Path) -> Result<PathBuf> {
-    let stamp = chrono::Utc::now().format("%Y%m%d%H%M%S").to_string();
+    let stamp = Timestamp::now().compact_stamp();
     let name = |i: u32| {
         let mut p = path.as_os_str().to_owned();
         p.push(if i == 0 {
