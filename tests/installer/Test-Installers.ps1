@@ -50,11 +50,12 @@ function Shortcut-Target([string]$lnk) {
 }
 function Run-Value { (Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name PulseWindows -ErrorAction SilentlyContinue).PulseWindows }
 function Python-Sql([string]$db, [string]$sql) {
-    # Python's sqlite3 reads the database without Pulse; it ships with the runner image.
-    $code = "import sqlite3,sys,json; c=sqlite3.connect('file:'+sys.argv[1]+'?mode=ro', uri=True); print(json.dumps(c.execute(sys.argv[2]).fetchall()))"
-    $text = & python -c $code $db $sql
+    # Python's sqlite3 reads the database without Pulse; it ships with the runner image. Returns the first row as
+    # an array of values (one line per value, so PowerShell does not unroll nested arrays).
+    $code = "import sqlite3,sys; c=sqlite3.connect('file:'+sys.argv[1]+'?mode=ro', uri=True); print('\n'.join('' if v is None else str(v) for v in c.execute(sys.argv[2]).fetchone()))"
+    $lines = @(& python -c $code $db $sql)
     if ($LASTEXITCODE -ne 0) { throw "sqlite query failed: $sql" }
-    $text | ConvertFrom-Json
+    ,$lines
 }
 function Stop-Pulse([string]$exe) {
     if (Test-Path -LiteralPath $exe) { & $exe --quit | Out-Null }
@@ -83,7 +84,7 @@ New-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Na
 '{"CloseHintShown":true}' | Set-Content -LiteralPath (Join-Path $data 'desktop.json') -Encoding ascii
 Copy-Item -LiteralPath $Fixture -Destination (Join-Path $data 'history.db')
 $seed = Python-Sql (Join-Path $data 'history.db') 'SELECT (SELECT COUNT(*) FROM readings), (SELECT SUM(interval) FROM readings), (SELECT SUM(observed) FROM app_hours)'
-$seedReadings = [int]$seed[0][0]; $seedSeconds = [double]$seed[0][1]; $seedAppSeconds = [double]$seed[0][2]
+$seedReadings = [int]$seed[0]; $seedSeconds = [double]$seed[1]; $seedAppSeconds = [double]$seed[2]
 Note "seeded 0.2.1 install, Run value, shortcut and data root ($seedReadings readings, $seedSeconds s observed, schema 3)"
 $before = @{ settings = Hash (Join-Path $data 'settings.json'); history = Hash (Join-Path $data 'history.db') }
 
@@ -115,22 +116,23 @@ $settings = Get-Content -Raw -LiteralPath (Join-Path $data 'settings.json') | Co
 Expect ($settings.Theme -eq 'Dark' -and $settings.RetentionDays -eq 365 -and $settings.Integrations) 'settings keep their 0.2.1 values'
 Stop-Pulse $app
 $db = Join-Path $data 'history.db'
-$version = (Python-Sql $db 'PRAGMA user_version')[0][0]
+$version = [int](Python-Sql $db 'PRAGMA user_version')[0]
 Expect ($version -eq $ExpectSchema) "history.db at schema $ExpectSchema after the first start (user_version $version)"
 if ($ExpectSchema -ge 4) {
 # The seeded readings end at 2026-11-28T00:00:00Z; later rows were written by the running app.
 $rolled = Python-Sql $db 'SELECT (SELECT COUNT(*) FROM readings_minute), (SELECT COUNT(*) FROM readings_hour), (SELECT SUM(observed) FROM readings_hour WHERE at <= 1796256000000), (SELECT SUM(observed) FROM app_hours)'
-Expect ([int]$rolled[0][0] -gt 0 -and [int]$rolled[0][1] -gt 0) "readings rolled up into minute ($($rolled[0][0])) and hour ($($rolled[0][1])) tables"
-Expect ([math]::Abs([double]$rolled[0][2] - $seedSeconds) -lt 1) "hour roll-ups keep every observed second ($($rolled[0][2]) of $seedSeconds)"
-Expect ([double]$rolled[0][3] -ge $seedAppSeconds) 'per-app hours kept'
-$raw = (Python-Sql $db 'SELECT COUNT(*) FROM readings')[0][0]
+Expect ([int]$rolled[0] -gt 0 -and [int]$rolled[1] -gt 0) "readings rolled up into minute ($($rolled[0])) and hour ($($rolled[1])) tables"
+Expect ([math]::Abs([double]$rolled[2] - $seedSeconds) -lt 1) "hour roll-ups keep every observed second ($($rolled[2]) of $seedSeconds)"
+Expect ([double]$rolled[3] -ge $seedAppSeconds) "per-app hours kept ($($rolled[3]) of $seedAppSeconds s)"
+$raw = [int](Python-Sql $db 'SELECT COUNT(*) FROM readings')[0]
 Expect ($raw -lt $seedReadings) "raw readings older than 24 hours pruned ($raw of $seedReadings left)"
 }
 Copy-Item -LiteralPath $db -Destination (Join-Path $Out 'history-after-upgrade.db')
 
 # ---- 4. smoke and performance against the installed app ----
-& (Join-Path $PSScriptRoot '..\app\Smoke-App.ps1') -App $app -Cli $cli -Out (Join-Path $Out 'smoke') -Seconds $Seconds
-if (-not $?) { Expect $false 'smoke test against the installed app' }
+# The smoke script uses System.Drawing for screenshots, which needs Windows PowerShell.
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot '..\app\Smoke-App.ps1') -App $app -Cli $cli -Out (Join-Path $Out 'smoke') -Seconds $Seconds
+Expect ($LASTEXITCODE -eq 0) 'smoke test against the installed app' 
 Note 'smoke and performance test passed against the installed app (see smoke/summary.md)'
 
 # ---- 5. reinstall over itself (the path an update takes) ----
