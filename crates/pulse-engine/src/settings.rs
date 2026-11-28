@@ -198,7 +198,7 @@ pub struct SettingsStore {
 enum ReadOutcome {
     Missing,
     Damaged(String),
-    Loaded(Settings),
+    Loaded(Box<Settings>),
 }
 
 impl SettingsStore {
@@ -229,7 +229,7 @@ impl SettingsStore {
             Ok(bytes) => {
                 let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
                 match serde_json::from_slice::<Settings>(bytes) {
-                    Ok(s) => ReadOutcome::Loaded(s),
+                    Ok(s) => ReadOutcome::Loaded(Box::new(s)),
                     Err(_) => ReadOutcome::Damaged("invalid JSON".into()),
                 }
             }
@@ -240,12 +240,12 @@ impl SettingsStore {
     /// A damaged file is kept as `settings.json.damaged` so the next save cannot overwrite the good backup with it.
     pub fn load(&self) -> (Settings, Option<String>) {
         let failure = match Self::read(&self.file()) {
-            ReadOutcome::Loaded(s) => return (s, None),
+            ReadOutcome::Loaded(s) => return (*s, None),
             ReadOutcome::Missing => return (Settings::default(), None),
             ReadOutcome::Damaged(why) => why,
         };
         let backup = match Self::read(&self.sibling(".bak")) {
-            ReadOutcome::Loaded(s) => Some(s),
+            ReadOutcome::Loaded(s) => Some(*s),
             _ => None,
         };
         // Recovery is best effort; the reading below is still correct for this run.
