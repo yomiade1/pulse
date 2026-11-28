@@ -16,6 +16,6 @@ Created in the new `vitals-windows` folder. The original plan is in `../vitals-a
 
 Optional NPU, universal sensors/fan writes, AI account quota and reliable per-app watts remain unsupported, as scoped in the original plan. No synthetic readings substitute for them.
 
-The implementation keeps sensitive command-line/session reading behind explicit settings, stores no ambient environments, uses original UI code/assets and contacts no publisher service. Installer validation uses an isolated workspace destination; it does not install or configure the user's real startup environment.
+The implementation keeps sensitive command-line/session reading behind explicit settings, stores no ambient environments, uses original UI code/assets, and contacts no service other than GitHub Releases for update checks (once a day, off with one switch or by policy). The installer test runs on disposable CI runners, where it installs into the runner account's real profile.
 
 See [VALIDATION.md](VALIDATION.md) for actual checks, performance measurement limits and outstanding acceptance work. Preview binaries are unsigned; a real publisher certificate is needed for a signed release.
