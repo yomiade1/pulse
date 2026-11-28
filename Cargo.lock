@@ -303,6 +303,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pulse-conformance"
+version = "0.3.0"
+dependencies = [
+ "pulse-engine",
+ "pulse-ipc",
+ "regex",
+ "serde_json",
+]
+
+[[package]]
 name = "pulse-engine"
 version = "0.3.0"
 dependencies = [

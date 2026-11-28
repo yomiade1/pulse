@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/pulse-engine", "crates/pulse-ipc", "crates/pulse-host", "crates/pulse-cli"]
+members = ["crates/pulse-engine", "crates/pulse-ipc", "crates/pulse-host", "crates/pulse-cli", "crates/pulse-conformance"]
 
 [workspace.package]
 version = "0.3.0"

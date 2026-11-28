@@ -1,0 +1,24 @@
+[package]
+name = "pulse-conformance"
+description = "Contract fixture validation, live contract replay and C#/Rust parity checks for Pulse hosts (test tooling, not shipped)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pulse-engine.workspace = true
+pulse-ipc.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+
+[[bin]]
+name = "pulse-contracts"
+path = "src/bin/contracts.rs"
+
+[[bin]]
+name = "pulse-parity"
+path = "src/bin/parity.rs"
+
+[lints]
+workspace = true

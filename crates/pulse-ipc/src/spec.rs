@@ -148,7 +148,7 @@ pub fn operations() -> &'static [OperationSpec] {
             op(
                 "process",
                 "Inspect process",
-                "Inspect an exact process instance. Command-line arguments require separate desktop permission and arguments=true; obvious secrets in them are redacted by default.",
+                "Inspect an exact process instance. Command-line arguments require separate desktop permission and arguments=true.",
                 true,
                 true,
                 vec![pid(), created(), ArgumentSpec { default: Some(json!(false)), ..arg("arguments", ArgType::Boolean, "Also read the command line (requires desktop permission)") }],
