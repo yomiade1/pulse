@@ -8,7 +8,8 @@ use crate::bridge::{self, Bootstrap, HealthReport, Series, SeriesPoint, events};
 use crate::desktop_state::{self, DesktopState};
 use crate::flyout::{self, Action, Toggle};
 use crate::placement::{self, MonitorInfo, Placement, Rect};
-use crate::{Launch, registry, startup};
+use crate::updates::UpdateStatus;
+use crate::{Launch, diagnostics, legacy, registry, startup, toast, updates};
 use pulse_engine::engine::HistoryReport;
 use pulse_engine::platform::InstanceLock;
 use pulse_engine::time::Timestamp;
@@ -54,6 +55,8 @@ pub struct Core {
     tooltip: Mutex<String>,
     pending_view: Mutex<Option<String>>,
     quitting: AtomicBool,
+    update: Mutex<UpdateStatus>,
+    pending_update: Mutex<Option<tauri_plugin_updater::Update>>,
 }
 
 type Shared<'a> = State<'a, Arc<Core>>;
@@ -96,7 +99,15 @@ pub fn run(launch: Launch) {
         tooltip: Mutex::new(String::new()),
         pending_view: Mutex::new(launch.view.clone()),
         quitting: AtomicBool::new(false),
+        update: Mutex::new(UpdateStatus {
+            state: "idle".into(),
+            current_version: VERSION.into(),
+            ..UpdateStatus::default()
+        }),
+        pending_update: Mutex::new(None),
     });
+    // The updater and the beta channel lookup use rustls without a built-in provider choice.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let setup_core = core.clone();
     let result = tauri::Builder::default()
         // Must be first: a second launch hands its arguments to this instance and exits (B11).
@@ -108,6 +119,7 @@ pub fn run(launch: Launch) {
                 show_main(app, second.view);
             }
         }))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(core)
         .invoke_handler(tauri::generate_handler![
             bootstrap,
@@ -133,11 +145,21 @@ pub fn run(launch: Launch) {
             close_to_tray,
             quit_app,
             retry_engine,
+            update_status,
+            check_updates,
+            install_update,
+            diagnostics_bundle,
         ])
         .on_window_event(window_event)
         .setup(move |app| {
             let handle = app.handle().clone();
             build_tray(&handle)?;
+            // Upgrade from the 0.2.1 PowerShell install (sign-in entry, shortcut, old program folder).
+            if let Ok(exe) = std::env::current_exe()
+                && let Some(message) = legacy::run(&exe)
+            {
+                lock(&setup_core.notices).push(message);
+            }
             if let Err(reason) = start_engine(&handle, &setup_core) {
                 *lock(&setup_core.blocked) = Some(reason);
                 // Without an engine there is nothing to show in the tray; open the window to explain.
@@ -203,7 +225,166 @@ fn start_engine(app: &AppHandle, core: &Arc<Core>) -> Result<(), String> {
         })
         .map_err(|e| e.to_string())?;
     apply_theme(app, &engine.settings());
+    let (a, c) = (app.clone(), core.clone());
+    std::thread::Builder::new()
+        .name("pulse-app-updates".into())
+        .spawn(move || scheduled_update_checks(a, c))
+        .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Daily update checks while updates are on. Nothing is installed without a click.
+fn scheduled_update_checks(app: AppHandle, core: Arc<Core>) {
+    // Leave the first minute to start-up.
+    std::thread::sleep(std::time::Duration::from_secs(60));
+    while !core.quitting.load(Ordering::SeqCst) {
+        let Ok(engine) = core.engine() else { return };
+        let enabled = engine.settings().updates_enabled;
+        let last = lock(&core.desktop).last_update_check;
+        if enabled && updates::due(last, Timestamp::now().unix_millis()) {
+            let status = tauri::async_runtime::block_on(run_check(&app, &core));
+            if status.state == "available" {
+                let v = status.available_version.clone().unwrap_or_default();
+                let note = format!("Pulse {v} is available. Install it from Settings › Updates.");
+                lock(&core.notices).push(note.clone());
+                if !app.webview_windows().is_empty() {
+                    let _ = app.emit(events::NOTICE, note);
+                }
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_secs(3600));
+    }
+}
+
+fn updater_pubkey(app: &AppHandle) -> String {
+    app.config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|u| u.get("pubkey"))
+        .and_then(|k| k.as_str())
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
+}
+
+fn set_update(app: &AppHandle, core: &Core, status: UpdateStatus) -> UpdateStatus {
+    *lock(&core.update) = status.clone();
+    if !app.webview_windows().is_empty() {
+        let _ = app.emit(events::UPDATE, &status);
+    }
+    status
+}
+
+/// One check against the channel in force. Records the result and the time of the check.
+async fn run_check(app: &AppHandle, core: &Arc<Core>) -> UpdateStatus {
+    let base = |state: &str, engine: Option<&Engine>| {
+        let mut st = lock(&core.update).clone();
+        st.state = state.into();
+        st.message = None;
+        if let Some(e) = engine {
+            let p = e.policy();
+            st.channel = e.settings().update_channel.clone();
+            st.managed = p.disable_updates.is_some() || p.update_channel.is_some();
+        }
+        st
+    };
+    let engine = match core.engine() {
+        Ok(e) => e,
+        Err(m) => {
+            let mut st = base("error", None);
+            st.message = Some(m);
+            return set_update(app, core, st);
+        }
+    };
+    if !engine.settings().updates_enabled {
+        return set_update(app, core, base("off", Some(&engine)));
+    }
+    if updater_pubkey(app).is_empty() {
+        let mut st = base("unconfigured", Some(&engine));
+        st.message = Some(
+            "This build was made without an update signing key, so it cannot install updates."
+                .into(),
+        );
+        return set_update(app, core, st);
+    }
+    set_update(app, core, base("checking", Some(&engine)));
+    let channel = engine.settings().update_channel.clone();
+    let endpoint = if channel == "beta" {
+        match beta_endpoint().await {
+            Ok(Some(u)) => u,
+            Ok(None) => {
+                let mut st = base("current", Some(&engine));
+                st.checked_at = Some(Timestamp::now().unix_millis());
+                st.message = Some("No release has been published yet.".into());
+                return set_update(app, core, st);
+            }
+            Err(m) => {
+                let mut st = base("error", Some(&engine));
+                st.message = Some(m);
+                return set_update(app, core, st);
+            }
+        }
+    } else {
+        updates::stable_endpoint()
+    };
+    use tauri_plugin_updater::UpdaterExt;
+    let result = async {
+        let url = endpoint.parse().map_err(|e| format!("{e}"))?;
+        let updater = app
+            .updater_builder()
+            .endpoints(vec![url])
+            .map_err(|e| e.to_string())?
+            .build()
+            .map_err(|e| e.to_string())?;
+        updater.check().await.map_err(|e| e.to_string())
+    }
+    .await;
+    let now = Timestamp::now().unix_millis();
+    lock(&core.desktop).last_update_check = Some(now);
+    core.save_desktop();
+    let mut st = base("current", Some(&engine));
+    st.checked_at = Some(now);
+    match result {
+        Ok(Some(update)) => {
+            st.state = "available".into();
+            st.available_version = Some(update.version.clone());
+            st.notes = update.body.clone();
+            *lock(&core.pending_update) = Some(update);
+        }
+        Ok(None) => {
+            st.available_version = None;
+            *lock(&core.pending_update) = None;
+        }
+        Err(m) => {
+            st.state = "error".into();
+            st.message = Some(format!("Pulse could not check for updates: {m}"));
+        }
+    }
+    set_update(app, core, st)
+}
+
+/// The newest published release's manifest, pre-releases included (beta channel).
+async fn beta_endpoint() -> Result<Option<String>, String> {
+    let client = reqwest::Client::builder()
+        .user_agent(concat!("Pulse/", env!("CARGO_PKG_VERSION")))
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let response = client
+        .get(updates::releases_api())
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|e| format!("GitHub could not be reached: {e}"))?;
+    if !response.status().is_success() {
+        return Err(format!("GitHub answered {}", response.status()));
+    }
+    let list: serde_json::Value = response
+        .json()
+        .await
+        .map_err(|e| format!("GitHub sent an unexpected answer: {e}"))?;
+    Ok(updates::beta_endpoint(&list))
 }
 
 /// Pushes engine events to the page. Nothing is serialised while no webview exists (window hidden to tray).
@@ -263,6 +444,17 @@ fn forward(
                 }
             }
             Event::Alert(a) => {
+                let notify = engine.settings().alerts;
+                if notify && toast::identity_registered() {
+                    let handle = app.clone();
+                    let view = alert_view(&a.kind).to_owned();
+                    if let Err(e) = toast::show(&a.title, &a.message, &view, move |v| {
+                        let h = handle.clone();
+                        let _ = handle.run_on_main_thread(move || show_main(&h, Some(v)));
+                    }) {
+                        resilience::error_log::note(&format!("Windows notification failed: {e}"));
+                    }
+                }
                 {
                     let mut alerts = lock(&core.alerts);
                     alerts.push(a.clone());
@@ -271,7 +463,7 @@ fn forward(
                         alerts.drain(..n - MAX_ALERTS);
                     }
                 }
-                if visible {
+                if visible && notify {
                     let _ = app.emit(events::ALERT, a);
                 }
             }
@@ -285,9 +477,21 @@ fn forward(
                 apply_theme(&app, &s);
                 if visible {
                     let _ = app.emit(events::SETTINGS, &*s);
+                    let _ = app.emit(events::POLICY, bridge::PolicyView::of(&engine.policy()));
                 }
             }
         }
+    }
+}
+
+/// The view an alert's **Open** action shows.
+fn alert_view(kind: &str) -> &'static str {
+    match kind {
+        "cpu" => "cpu",
+        "memory" => "memory",
+        k if k.starts_with("disk") => "storage",
+        k if k.starts_with("app:") => "processes",
+        _ => "overview",
     }
 }
 
@@ -609,6 +813,8 @@ async fn bootstrap(window: WebviewWindow, core: Shared<'_>) -> Result<Bootstrap,
         None
     };
     let close_hint_shown = lock(&core.desktop).close_hint_shown;
+    let update = lock(&core.update).clone();
+    let notifications = toast::identity_registered();
     let mut notices = lock(&core.notices).clone();
     notices.extend(
         lock(&core.alerts)
@@ -634,6 +840,9 @@ async fn bootstrap(window: WebviewWindow, core: Shared<'_>) -> Result<Bootstrap,
             close_hint_shown,
             view,
             confirm_style: CONFIRM_STYLE,
+            policy: bridge::PolicyView::of(&e.policy()),
+            update,
+            notifications,
         },
         None => Bootstrap {
             version: VERSION,
@@ -657,6 +866,9 @@ async fn bootstrap(window: WebviewWindow, core: Shared<'_>) -> Result<Bootstrap,
             close_hint_shown,
             view,
             confirm_style: CONFIRM_STYLE,
+            policy: bridge::PolicyView::of(&policy::read()),
+            update,
+            notifications,
         },
     })
 }
@@ -765,15 +977,22 @@ async fn configure(
     let e = core
         .engine()
         .map_err(|m| BTreeMap::from([(String::new(), m)]))?;
-    let next = bridge::apply_patch(&e.settings(), &patch, &|p| std::path::Path::new(p).is_dir())?;
-    let saved = next.clone();
+    // Changes start from the saved settings; policy is applied on top by the engine (and its fields refused).
+    let next = bridge::apply_patch(
+        &e.user_settings(),
+        &patch,
+        &|p| std::path::Path::new(p).is_dir(),
+        &e.policy(),
+    )?;
+    let engine = e.clone();
     blocking(move || {
-        e.configure(next)
+        engine
+            .configure(next)
             .map_err(|err| format!("Settings could not be saved: {err}"))
     })
     .await
     .map_err(|m| BTreeMap::from([(String::new(), m)]))?;
-    Ok(saved)
+    Ok((*e.settings()).clone())
 }
 
 #[tauri::command]
@@ -929,4 +1148,97 @@ async fn close_to_tray(app: AppHandle, core: Shared<'_>) -> Result<(), String> {
 async fn quit_app(app: AppHandle) -> Result<(), String> {
     quit(&app);
     Ok(())
+}
+
+#[tauri::command]
+async fn update_status(core: Shared<'_>) -> Result<UpdateStatus, String> {
+    let mut st = lock(&core.update).clone();
+    if let Ok(e) = core.engine() {
+        let p = e.policy();
+        st.channel = e.settings().update_channel.clone();
+        st.managed = p.disable_updates.is_some() || p.update_channel.is_some();
+        if !e.settings().updates_enabled {
+            st.state = "off".into();
+        } else if st.state == "off" {
+            st.state = "idle".into();
+        }
+    }
+    st.checked_at = st.checked_at.or(lock(&core.desktop).last_update_check);
+    Ok(st)
+}
+
+#[tauri::command]
+async fn check_updates(app: AppHandle, core: Shared<'_>) -> Result<UpdateStatus, String> {
+    let core = core.inner().clone();
+    Ok(run_check(&app, &core).await)
+}
+
+/// Downloads, verifies and runs the installer of the update found by the last check. The installer closes Pulse
+/// and starts the new version.
+#[tauri::command]
+async fn install_update(app: AppHandle, core: Shared<'_>) -> Result<(), String> {
+    let core = core.inner().clone();
+    if !core.engine()?.settings().updates_enabled {
+        return Err("Updates are turned off.".into());
+    }
+    let update = lock(&core.pending_update)
+        .take()
+        .ok_or("Check for updates first.")?;
+    let mut st = lock(&core.update).clone();
+    st.state = "installing".into();
+    set_update(&app, &core, st);
+    match update.download_and_install(|_, _| {}, || {}).await {
+        Ok(()) => {
+            // On Windows the installer takes over; if it returns, leave Pulse cleanly.
+            quit(&app);
+            Ok(())
+        }
+        Err(e) => {
+            let mut st = lock(&core.update).clone();
+            st.state = "error".into();
+            st.message = Some(format!("The update could not be installed: {e}"));
+            set_update(&app, &core, st);
+            Err(format!("The update could not be installed: {e}"))
+        }
+    }
+}
+
+/// Writes the support bundle to Downloads and returns its path.
+#[tauri::command]
+async fn diagnostics_bundle(app: AppHandle, core: Shared<'_>) -> Result<String, String> {
+    let e = core.engine()?;
+    let dir = app
+        .path()
+        .download_dir()
+        .map_err(|_| "Your Downloads folder could not be found.".to_string())?;
+    let notices = lock(&core.notices).clone();
+    let update = lock(&core.update).clone();
+    let root = core.root.clone();
+    blocking(move || {
+        let health = HealthReport::describe(&e, notices, None);
+        let about = serde_json::json!({
+            "product": "Pulse",
+            "version": VERSION,
+            "protocol": PROTOCOL,
+            "os": std::env::consts::OS,
+            "arch": std::env::consts::ARCH,
+            "windowsBuild": registry::read_string(
+                windows::Win32::System::Registry::HKEY_LOCAL_MACHINE,
+                r"Software\Microsoft\Windows NT\CurrentVersion",
+                "CurrentBuild"
+            ),
+            "installed": std::env::current_exe().map(|x| legacy::is_installed(&x, registry::msi_install_dir().as_deref())).unwrap_or(false),
+            "notifications": toast::identity_registered(),
+            "createdAt": Timestamp::now(),
+            "health": health,
+            "policy": e.policy(),
+            "update": update,
+        });
+        let zip = diagnostics::zip(&diagnostics::entries(&root, &about));
+        let path = dir.join(diagnostics::file_name(Timestamp::now()));
+        std::fs::write(&path, zip)
+            .map_err(|err| format!("The diagnostics file could not be saved in Downloads: {err}"))?;
+        Ok(path.display().to_string())
+    })
+    .await
 }

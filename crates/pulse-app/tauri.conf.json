@@ -26,9 +26,53 @@
     }
   },
   "bundle": {
-    "active": false,
+    "active": true,
+    "targets": [
+      "nsis",
+      "msi"
+    ],
+    "publisher": "Pulse",
+    "homepage": "https://github.com/yomiade1/pulse",
+    "copyright": "Pulse contributors",
+    "shortDescription": "Local system monitor for Windows",
+    "longDescription": "Pulse shows CPU, memory, GPU, storage, network, ports, projects, containers and AI agent sessions on this PC. Everything stays on the machine.",
+    "category": "Utility",
     "icon": [
       "icons/icon.ico"
-    ]
+    ],
+    "createUpdaterArtifacts": false,
+    "windows": {
+      "digestAlgorithm": "sha256",
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "../../packaging/nsis/hooks.nsh",
+        "displayLanguageSelector": false
+      },
+      "wix": {
+        "version": "0.99.1",
+        "upgradeCode": "6c1d4f0e-5d2b-4a6f-9b1e-7a3c2e9d4f10",
+        "fragmentPaths": [
+          "../../packaging/wix/pulse.wxs"
+        ],
+        "componentGroupRefs": [
+          "PulseMachineInstall"
+        ]
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": [
+        "https://github.com/yomiade1/pulse/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

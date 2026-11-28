@@ -12,9 +12,12 @@
 
 mod bridge;
 mod desktop_state;
+mod diagnostics;
 mod flyout;
+mod legacy;
 mod placement;
 mod startup;
+mod updates;
 
 #[cfg(test)]
 mod recording_tests;
@@ -23,6 +26,8 @@ mod recording_tests;
 mod app;
 #[cfg(windows)]
 mod registry;
+#[cfg(windows)]
+mod toast;
 
 /// Command-line options understood by the app (and forwarded to a running instance by a second launch).
 #[derive(Clone, Debug, Default, PartialEq)]

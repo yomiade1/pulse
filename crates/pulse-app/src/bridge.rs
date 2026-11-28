@@ -22,6 +22,8 @@ pub mod events {
     pub const PROJECTS: &str = "pulse://projects";
     pub const CONTAINERS: &str = "pulse://containers";
     pub const AGENTS: &str = "pulse://agents";
+    pub const POLICY: &str = "pulse://policy";
+    pub const UPDATE: &str = "pulse://update";
     pub const NAVIGATE: &str = "pulse://navigate";
     pub const CLOSE_REQUESTED: &str = "pulse://close-requested";
 }
@@ -120,6 +122,34 @@ pub struct Bootstrap {
     pub view: Option<String>,
     /// The confirmation style for ending a process ("typed" or "two-step"); see `docs/APP.md`.
     pub confirm_style: &'static str,
+    /// Settings fixed by administrative policy.
+    pub policy: PolicyView,
+    pub update: crate::updates::UpdateStatus,
+    /// Windows notifications can be shown (an installer registered the app identity); otherwise alerts are
+    /// shown inside Pulse only.
+    pub notifications: bool,
+}
+
+/// What policy fixes, for the Settings page: field name (as in `settings.json`) → `machine` or `user`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PolicyView {
+    pub locked: BTreeMap<String, policy::Scope>,
+    /// Policy values present but not understood.
+    pub ignored: Vec<String>,
+}
+
+impl PolicyView {
+    pub fn of(p: &policy::Policy) -> Self {
+        Self {
+            locked: p
+                .locked_fields()
+                .into_iter()
+                .map(|(f, s)| (f.to_owned(), s))
+                .collect(),
+            ignored: p.ignored.clone(),
+        }
+    }
 }
 
 /// About and health details: diagnostics live here, not in the main status line (U4).
@@ -205,6 +235,7 @@ pub fn apply_patch(
     current: &Settings,
     patch: &Value,
     is_directory: &dyn Fn(&str) -> bool,
+    policy: &policy::Policy,
 ) -> Result<Settings, BTreeMap<String, String>> {
     let mut errors = BTreeMap::new();
     let Some(fields) = patch.as_object() else {
@@ -221,6 +252,10 @@ pub fn apply_patch(
             Some(b) => *target = b,
             None => fail(errors, "Choose on or off."),
         };
+        if policy.locks(key) {
+            fail(&mut errors, "Your organization manages this setting.");
+            continue;
+        }
         match key.as_str() {
             "Integrations" => flag(&mut next.integrations, &mut errors),
             "DockerEnabled" => flag(&mut next.docker_enabled, &mut errors),
@@ -229,6 +264,16 @@ pub fn apply_patch(
             "ProjectArguments" => flag(&mut next.project_arguments, &mut errors),
             "Alerts" => flag(&mut next.alerts, &mut errors),
             "RedactCommandLines" => flag(&mut next.redact_command_lines, &mut errors),
+            "ProjectWorkingDirectories" => flag(&mut next.project_working_directories, &mut errors),
+            "UpdatesEnabled" => flag(&mut next.updates_enabled, &mut errors),
+            "UpdateChannel" => match value.as_str() {
+                Some(c @ ("stable" | "beta")) => next.update_channel = c.to_owned(),
+                _ => fail(&mut errors, "Choose Stable or Beta."),
+            },
+            "AlertRules" => match alert_rules(value) {
+                Ok(r) => next.alert_rules = r,
+                Err(m) => fail(&mut errors, &m),
+            },
             "IntervalSeconds" => match value.as_i64() {
                 Some(n @ 1..=10) => next.interval_seconds = n as i32,
                 _ => fail(
@@ -259,6 +304,52 @@ pub fn apply_patch(
     } else {
         Err(errors)
     }
+}
+
+pub const MAX_APP_RULES: usize = 32;
+
+/// Validates alert rules from the page: whole rules object, every number in range.
+fn alert_rules(value: &Value) -> Result<settings::AlertRules, String> {
+    let r: settings::AlertRules = serde_json::from_value(value.clone())
+        .map_err(|_| "Alert rules are not in the expected form.".to_string())?;
+    let pct = |t: f64| (1.0..=100.0).contains(&t);
+    let secs = |t: f64| (10.0..=3600.0).contains(&t);
+    if !pct(r.cpu.threshold) || !pct(r.memory.threshold) {
+        return Err("Choose a percentage between 1 and 100.".into());
+    }
+    if !secs(r.cpu.seconds) || !secs(r.memory.seconds) {
+        return Err("Choose a duration between 10 seconds and 60 minutes.".into());
+    }
+    if !(0.0..=10_000.0).contains(&r.volumes.free_gb)
+        || r.volume_overrides
+            .iter()
+            .any(|v| !(0.0..=10_000.0).contains(&v.free_gb) || v.root.trim().is_empty())
+    {
+        return Err("Free space must be between 0 and 10,000 GB.".into());
+    }
+    if !(1.0..=1440.0).contains(&r.cooldown_minutes) {
+        return Err("Choose a quiet period between 1 minute and 24 hours.".into());
+    }
+    if r.apps.len() > MAX_APP_RULES {
+        return Err(format!("Add at most {MAX_APP_RULES} app rules."));
+    }
+    for a in &r.apps {
+        let name = a.name.trim();
+        if name.is_empty() || name.len() > 260 || name.contains(['\\', '/']) {
+            return Err("Name each app by its program file, such as node.exe.".into());
+        }
+        if a.cpu_percent.is_none() && a.memory_mb.is_none() {
+            return Err(format!("Give {name} a CPU or memory limit."));
+        }
+        if a.cpu_percent.is_some_and(|c| !pct(c))
+            || a.memory_mb
+                .is_some_and(|m| !(1.0..=1_048_576.0).contains(&m))
+            || !secs(a.seconds)
+        {
+            return Err(format!("A limit for {name} is out of range."));
+        }
+    }
+    Ok(r)
 }
 
 fn project_roots(
@@ -355,6 +446,7 @@ mod tests {
             &json!({"Theme":"Dark","IntervalSeconds":5,"Integrations":true,"RetentionDays":30,
                     "ProjectRoots":["C:\\src\\web\\", "c:\\SRC\\web", "\\\\server\\share"]}),
             &dirs,
+            &policy::Policy::default(),
         )
         .unwrap();
         assert_eq!(n.theme, "Dark");
@@ -365,7 +457,13 @@ mod tests {
             n.project_roots,
             Some(vec![r"C:\src\web".to_string(), r"\\server\share".into()])
         );
-        let cleared = apply_patch(&n, &json!({"ProjectRoots": []}), &dirs).unwrap();
+        let cleared = apply_patch(
+            &n,
+            &json!({"ProjectRoots": []}),
+            &dirs,
+            &policy::Policy::default(),
+        )
+        .unwrap();
         assert_eq!(cleared.project_roots, None);
     }
 
@@ -376,14 +474,69 @@ mod tests {
             &s,
             &json!({"Theme":"Blue","IntervalSeconds":0,"Integrations":"yes","Nope":1,"ProjectRoots":["src"],"RetentionDays":400}),
             &dirs,
+            &policy::Policy::default(),
         )
         .unwrap_err();
         assert_eq!(e.len(), 6);
         assert!(e["ProjectRoots"].contains("full folder path"));
         assert!(e["IntervalSeconds"].contains("1 and 10"));
-        let e = apply_patch(&s, &json!({"ProjectRoots":["D:\\missing"]}), &dirs).unwrap_err();
+        let e = apply_patch(
+            &s,
+            &json!({"ProjectRoots":["D:\\missing"]}),
+            &dirs,
+            &policy::Policy::default(),
+        )
+        .unwrap_err();
         assert!(e["ProjectRoots"].contains("does not exist"));
-        assert!(apply_patch(&s, &json!([1]), &dirs).is_err());
+        assert!(apply_patch(&s, &json!([1]), &dirs, &policy::Policy::default()).is_err());
+    }
+
+    #[test]
+    fn policy_locked_fields_are_refused() {
+        let p = policy::Policy {
+            disable_integrations: Some(policy::Scope::Machine),
+            ..Default::default()
+        };
+        let e = apply_patch(
+            &Settings::default(),
+            &json!({"Integrations": true}),
+            &dirs,
+            &p,
+        )
+        .unwrap_err();
+        assert!(e["Integrations"].contains("organization"));
+        assert!(apply_patch(&Settings::default(), &json!({"Theme": "Dark"}), &dirs, &p).is_ok());
+        let view = PolicyView::of(&p);
+        assert_eq!(view.locked.len(), 1);
+    }
+
+    #[test]
+    fn update_and_alert_settings_are_validated() {
+        let none = policy::Policy::default();
+        let s = Settings::default();
+        let n = apply_patch(&s, &json!({"UpdateChannel":"beta","UpdatesEnabled":false,"ProjectWorkingDirectories":true}), &dirs, &none).unwrap();
+        assert!(n.update_channel == "beta" && !n.updates_enabled && n.project_working_directories);
+        assert!(apply_patch(&s, &json!({"UpdateChannel":"nightly"}), &dirs, &none).is_err());
+        let mut rules = serde_json::to_value(&s.alert_rules).unwrap();
+        rules["Cpu"]["Threshold"] = json!(70);
+        rules["Apps"] = json!([{"Name":"node.exe","CpuPercent":40,"Seconds":60}]);
+        let n = apply_patch(&s, &json!({"AlertRules": rules.clone()}), &dirs, &none).unwrap();
+        assert_eq!(n.alert_rules.cpu.threshold, 70.0);
+        assert_eq!(n.alert_rules.apps[0].memory_mb, None);
+        for (path, bad) in [
+            ("/Cpu/Threshold", json!(0)),
+            ("/Memory/Seconds", json!(5)),
+            ("/CooldownMinutes", json!(0)),
+            ("/Apps/0/Name", json!("C:\\x\\node.exe")),
+            ("/Apps/0/CpuPercent", json!(null)),
+        ] {
+            let mut r = rules.clone();
+            *r.pointer_mut(path).unwrap() = bad;
+            assert!(
+                apply_patch(&s, &json!({"AlertRules": r}), &dirs, &none).is_err(),
+                "{path}"
+            );
+        }
     }
 
     #[test]

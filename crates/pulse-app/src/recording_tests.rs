@@ -96,9 +96,14 @@ fn ui_recording_uses_the_bridge_field_names() {
         close_hint_shown: false,
         view: None,
         confirm_style: "typed",
+        policy: crate::bridge::PolicyView::default(),
+        update: crate::updates::UpdateStatus::default(),
+        notifications: false,
     };
     let b = serde_json::to_value(&bootstrap).unwrap();
     assert_eq!(keys(&r["bootstrap"]), keys(&b));
+    assert_eq!(keys(&r["bootstrap"]["policy"]), keys(&b["policy"]));
+    assert_eq!(keys(&r["bootstrap"]["update"]), keys(&b["update"]));
     assert_eq!(
         keys(&r["bootstrap"]["series"][0]),
         keys(&serde_json::to_value(&point).unwrap())

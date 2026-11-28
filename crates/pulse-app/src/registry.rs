@@ -7,9 +7,9 @@ use windows::Win32::System::Com::{
     CoInitializeEx, CoTaskMemFree, CoUninitialize,
 };
 use windows::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ,
-    RRF_RT_REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteKeyValueW, RegGetValueW, RegOpenKeyExW,
-    RegSetValueExW,
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE, KEY_SET_VALUE,
+    REG_OPTION_NON_VOLATILE, REG_SZ, RRF_RT_REG_SZ, RegCloseKey, RegCreateKeyExW,
+    RegDeleteKeyValueW, RegGetValueW, RegOpenKeyExW, RegSetValueExW,
 };
 use windows::Win32::UI::Shell::{
     FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog,
@@ -23,14 +23,74 @@ fn wide(s: &str) -> Vec<u16> {
 
 /// The current Run value, if any.
 pub fn read_run_value() -> Option<String> {
-    let key = wide(RUN_KEY);
-    let name = wide(VALUE_NAME);
+    read_string(HKEY_CURRENT_USER, RUN_KEY, VALUE_NAME)
+}
+
+/// The folder the per-machine MSI installed into, recorded by its `InstallDir` value.
+pub fn msi_install_dir() -> Option<String> {
+    read_string(HKEY_LOCAL_MACHINE, r"Software\Pulse", "InstallDir")
+}
+
+/// A program whose executable lies under `dir` is running.
+pub fn process_running_under(dir: &std::path::Path) -> bool {
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+        QueryFullProcessImageNameW,
+    };
+    let prefix = format!("{}\\", dir.display().to_string().trim_end_matches('\\')).to_lowercase();
+    // SAFETY: the snapshot and process handles are closed; buffers outlive the calls.
+    unsafe {
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return false;
+        };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut found = false;
+        let mut more = Process32FirstW(snap, &mut entry).is_ok();
+        while more && !found {
+            if let Ok(h) = OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION,
+                false,
+                entry.th32ProcessID,
+            ) {
+                let mut buf = [0u16; 1024];
+                let mut len = buf.len() as u32;
+                if QueryFullProcessImageNameW(
+                    h,
+                    PROCESS_NAME_WIN32,
+                    windows::core::PWSTR(buf.as_mut_ptr()),
+                    &mut len,
+                )
+                .is_ok()
+                {
+                    let path = String::from_utf16_lossy(&buf[..len as usize]).to_lowercase();
+                    found = path.starts_with(&prefix);
+                }
+                let _ = windows::Win32::Foundation::CloseHandle(h);
+            }
+            more = Process32NextW(snap, &mut entry).is_ok();
+        }
+        let _ = windows::Win32::Foundation::CloseHandle(snap);
+        found
+    }
+}
+
+/// A string value, if present.
+pub fn read_string(root: HKEY, key: &str, name: &str) -> Option<String> {
+    let key = wide(key);
+    let name = wide(name);
     let mut size: u32 = 0;
     // SAFETY: valid NUL-terminated strings; first call asks for the size only.
     unsafe {
         let mut hkey = HKEY::default();
         if RegOpenKeyExW(
-            HKEY_CURRENT_USER,
+            root,
             PCWSTR(key.as_ptr()),
             Some(0),
             KEY_QUERY_VALUE,

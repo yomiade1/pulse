@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/pulse-engine", "crates/pulse-ipc", "crates/pulse-host", "crates/pulse-cli", "crates/pulse-conformance", "crates/pulse-app"]
 
 [workspace.package]
-version = "0.3.0"
+version = "1.0.0-rc.1"
 edition = "2024"
 rust-version = "1.89"
 publish = false

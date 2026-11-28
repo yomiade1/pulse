@@ -13,6 +13,8 @@ pub struct DesktopState {
     pub close_hint_shown: bool,
     pub last_monitor: Option<String>,
     pub placements: BTreeMap<String, Placement>,
+    /// Unix milliseconds of the last completed update check.
+    pub last_update_check: Option<i64>,
 }
 
 pub fn path(root: &Path) -> PathBuf {
