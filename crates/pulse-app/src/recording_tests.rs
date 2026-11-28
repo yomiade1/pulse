@@ -142,3 +142,32 @@ fn ui_recording_uses_the_bridge_field_names() {
         keys(&serde_json::to_value(&report).unwrap())
     );
 }
+
+#[test]
+fn range_history_records_use_the_names_the_page_reads() {
+    let r = pulse_engine::engine::RangeReport {
+        from: 0,
+        to: 1,
+        bucket_minutes: 1,
+        system: vec![],
+        apps: vec![],
+        coverage: String::new(),
+    };
+    let names: Vec<String> = keys(&serde_json::to_value(&r).unwrap())
+        .into_iter()
+        .collect();
+    assert_eq!(
+        names,
+        ["apps", "bucketMinutes", "coverage", "from", "system", "to"]
+    );
+    let p = pulse_engine::history::AppHourPoint {
+        at: 0,
+        cpu: None,
+        private_bytes: None,
+        observed_seconds: 0.0,
+    };
+    let names: Vec<String> = keys(&serde_json::to_value(&p).unwrap())
+        .into_iter()
+        .collect();
+    assert_eq!(names, ["at", "cpu", "observedSeconds", "privateBytes"]);
+}

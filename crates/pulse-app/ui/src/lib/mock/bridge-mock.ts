@@ -118,6 +118,26 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   health_report: () => recording.health,
   insights: () => [],
   history: (a) => (recording.history as Record<string, unknown>)[String(a.hours)] ?? recording.history[24],
+  history_range: (a) => {
+    const from = a.from as number, to = a.to as number;
+    const T0 = Date.parse('2026-11-28T09:00:00Z');
+    const key = [24, 168, 720].find((h) => T0 - h * 3_600_000 <= from) ?? 720;
+    const r = (recording.history as Record<string, { bucketMinutes: number; system: { At: number }[]; apps: unknown[] }>)[String(key)];
+    return {
+      from, to, bucketMinutes: r.bucketMinutes, system: r.system.filter((p) => p.At >= from && p.At <= to), apps: r.apps,
+      coverage: `${r.bucketMinutes}-minute UTC buckets; apps over the whole UTC hours that intersect the range`,
+    };
+  },
+  app_history: (a) => {
+    const from = a.from as number, to = a.to as number;
+    const app = (recording.history[720].apps as { Identity: string; AverageCpu: number | null; AveragePrivateBytes: number | null }[]).find((x) => x.Identity === a.identity);
+    if (!app) return [];
+    const out = [];
+    for (let t = Math.floor(from / 3_600_000) * 3_600_000, i = 0; t <= to && i < 2000; t += 3_600_000, i++) {
+      out.push({ at: t, cpu: app.AverageCpu == null ? null : Math.round(app.AverageCpu * (1 + 0.4 * Math.sin(i / 3)) * 10) / 10, privateBytes: app.AveragePrivateBytes, observedSeconds: 3600 });
+    }
+    return out;
+  },
   export_history: (a) => `C:\\Users\\dev\\Downloads\\pulse-history-${a.hours}h-20261128T090000Z.csv`,
   inspect: (a) => detail(find(a.pid as number, a.created as string), !!a.arguments),
   assess: (a) => {

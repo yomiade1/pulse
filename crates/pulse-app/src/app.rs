@@ -149,6 +149,8 @@ pub fn run(launch: Launch) {
             check_updates,
             install_update,
             diagnostics_bundle,
+            history_range,
+            app_history,
         ])
         .on_window_event(window_event)
         .setup(move |app| {
@@ -906,6 +908,37 @@ async fn history(core: Shared<'_>, hours: i32) -> Result<HistoryReport, String> 
     let hours = hours.clamp(1, 24 * 365);
     blocking(move || {
         e.history(hours)
+            .map_err(|err| format!("Stored history could not be read: {err}"))
+    })
+    .await
+}
+
+/// History between two instants (Unix ms) for the zoomable charts.
+#[tauri::command]
+async fn history_range(
+    core: Shared<'_>,
+    from: i64,
+    to: i64,
+) -> Result<pulse_engine::engine::RangeReport, String> {
+    let e = core.engine()?;
+    blocking(move || {
+        e.history_between(from, to)
+            .map_err(|err| format!("Stored history could not be read: {err}"))
+    })
+    .await
+}
+
+/// One app's hourly history between two instants (Unix ms).
+#[tauri::command]
+async fn app_history(
+    core: Shared<'_>,
+    identity: String,
+    from: i64,
+    to: i64,
+) -> Result<Vec<pulse_engine::history::AppHourPoint>, String> {
+    let e = core.engine()?;
+    blocking(move || {
+        e.app_history(&identity, from, to)
             .map_err(|err| format!("Stored history could not be read: {err}"))
     })
     .await

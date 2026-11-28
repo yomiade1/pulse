@@ -1,0 +1,137 @@
+// Session 4 features: layout polish, managed (policy) settings, updates, diagnostics, zoomable history.
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { calls, open, tick } from './helpers';
+
+async function audit(page: Page, label: string) {
+  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
+  expect(r.passes.length).toBeGreaterThan(15);
+  const bad = r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+  expect(bad.map((v) => `${label}: ${v.id} ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
+}
+
+test('a unit after a value keeps its space ("28.1 GB free")', async ({ page }) => {
+  await open(page, 'overview');
+  const v = page.locator('.tile.c-disk .v');
+  await expect(v).toHaveText(/\d GB free$/);
+});
+
+test.describe('short window (958×701, the size Windows CI opens)', () => {
+  test.use({ viewport: { width: 958, height: 701 } });
+  test('Settings and About are reachable without scrolling the rail', async ({ page }) => {
+    await open(page, 'overview');
+    const groups = page.locator('nav.rail .groups');
+    const fits = await groups.evaluate((el) => el.scrollHeight <= el.clientHeight);
+    expect(fits).toBe(true);
+    for (const name of ['Settings', 'About & health']) {
+      await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+    }
+    await expect(page).toHaveScreenshot('rail-701.png');
+  });
+});
+
+test.describe('managed by policy', () => {
+  test('locked switches are disabled, labelled and never sent', async ({ page }) => {
+    await open(page, 'settings', { query: 'scenario=managed' });
+    const sw = page.getByRole('switch', { name: /Command line and MCP access/ });
+    await expect(sw).toBeDisabled();
+    await expect(sw).toHaveAccessibleName(/Managed by your organization/);
+    await expect(page.getByRole('switch', { name: /Docker Desktop containers/ })).toBeEnabled();
+    await expect(page.getByRole('group', { name: 'Update channel' }).getByRole('button', { name: 'Beta' })).toBeDisabled();
+    await sw.click({ force: true });
+    expect(await calls(page, 'configure')).toEqual([]);
+    await audit(page, 'managed settings');
+  });
+
+  test('About & health lists the managed settings', async ({ page }) => {
+    await open(page, 'about', { query: 'scenario=managed' });
+    const panel = page.getByRole('region', { name: 'Managed settings' });
+    await expect(panel.getByText('Command line and MCP access')).toBeVisible();
+    await expect(panel.getByText('Update channel')).toBeVisible();
+    await expect(panel.getByText('Computer policy').first()).toBeVisible();
+  });
+});
+
+test.describe('updates', () => {
+  test('check now reports the result', async ({ page }) => {
+    await open(page, 'settings');
+    await page.getByRole('button', { name: 'Check now' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'up to date' })).toBeVisible();
+    expect((await calls(page, 'check_updates')).length).toBe(1);
+  });
+
+  test('an available update installs only on request', async ({ page }) => {
+    await open(page, 'settings', { query: 'update=available' });
+    await expect(page.getByText('Pulse 1.0.0 is available.')).toBeVisible();
+    expect(await calls(page, 'install_update')).toEqual([]);
+    await page.getByRole('button', { name: 'Install and restart' }).click();
+    await expect(page.getByText(/Downloading and verifying/)).toBeVisible();
+    expect((await calls(page, 'install_update')).length).toBe(1);
+    await audit(page, 'update available');
+  });
+
+  test('turning updates off disables checking', async ({ page }) => {
+    await open(page, 'settings');
+    await page.getByRole('switch', { name: 'Check for updates' }).click();
+    await expect(page.getByRole('button', { name: 'Check now' })).toBeDisabled();
+    expect((await calls(page, 'configure')).at(-1)?.args).toEqual({ patch: { UpdatesEnabled: false } });
+  });
+});
+
+test('diagnostics are saved from About & health', async ({ page }) => {
+  await open(page, 'about');
+  await page.getByRole('button', { name: 'Save diagnostics' }).click();
+  await expect(page.getByText(/Diagnostics saved to .*pulse-diagnostics-/)).toBeVisible();
+  expect((await calls(page, 'diagnostics_bundle')).length).toBe(1);
+});
+
+test.describe('history zoom', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('dragging across the chart zooms into that span and the apps follow it', async ({ page }) => {
+    await open(page, 'history');
+    const plot = page.locator('.chartbox .plot').first();
+    const box = (await plot.boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.75, box.y + box.height / 2, { steps: 4 });
+    await page.mouse.up();
+    const r = await calls(page, 'history_range');
+    expect(r.length).toBe(1);
+    const { from, to } = r[0].args as { from: number; to: number };
+    expect(Math.round((to - from) / 3_600_000)).toBe(6);
+    await expect(page.getByText(/^Showing /)).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Apps by average CPU' }).locator('tbody tr').first()).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(page).toHaveScreenshot('history-zoomed.png');
+    await page.getByRole('button', { name: 'Reset' }).click();
+    await expect(page.getByText('Drag across the chart to zoom in.')).toBeVisible();
+  });
+
+  test('zoom and pan work from the keyboard, and an app shows its hourly history', async ({ page }) => {
+    await open(page, 'history');
+    await page.getByRole('button', { name: 'Zoom in' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(/^Showing /)).toBeVisible();
+    await page.getByRole('button', { name: 'Earlier' }).focus();
+    await page.keyboard.press('Enter');
+    const ranges = await calls(page, 'history_range');
+    expect(ranges.length).toBe(2);
+    const [a, b] = ranges.map((c) => c.args as { from: number; to: number });
+    expect(b.to).toBeLessThan(a.to);
+    expect(b.to - b.from).toBe(a.to - a.from);
+    const row = page.getByRole('table', { name: 'Apps by average CPU' }).locator('tbody tr').first();
+    await row.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('region', { name: /hourly history/ })).toBeVisible();
+    expect((await calls(page, 'app_history')).length).toBeGreaterThan(0);
+    await audit(page, 'history zoomed with app');
+  });
+
+  test('samples do not reset the zoom', async ({ page }) => {
+    await open(page, 'history');
+    await page.getByRole('button', { name: 'Zoom in' }).click();
+    await tick(page, 3);
+    await expect(page.getByText(/^Showing /)).toBeVisible();
+  });
+});

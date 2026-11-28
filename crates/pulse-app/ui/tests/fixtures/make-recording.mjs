@@ -188,13 +188,13 @@ const agents = {
 
 function history(hours) {
   const bucket = hours <= 24 ? 1 : hours <= 168 ? 7 : 30;
-  const n = Math.min(240, Math.floor((hours * 60) / bucket));
+  const n = Math.min(1440, Math.floor((hours * 60) / bucket));
   let v = 22;
   const system = Array.from({ length: n }, (_, i) => {
     v = Math.max(2, Math.min(95, v + r(-6, 6) + Math.sin(i / 9) * 2));
     return {
       At: T0 - (n - i) * bucket * 60_000, Cpu: Math.round(v * 10) / 10, Memory: Math.round(18 * GB + v * 80 * MB),
-      Download: Math.round(r(50, 900) * KB), Upload: Math.round(r(10, 90) * KB), ObservedSeconds: bucket * 60 * (i % 37 === 0 ? 0.5 : 1),
+      Download: Math.round(r(50, 900)) * KB, Upload: Math.round(r(10, 90)) * KB, ObservedSeconds: bucket * 60 * (i % 37 === 0 ? 0.5 : 1),
     };
   });
   const apps = APPS.slice(0, 8).map(([name, path], i) => ({

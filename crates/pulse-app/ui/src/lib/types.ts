@@ -237,6 +237,23 @@ export interface HistoryReport {
   coverage: string;
 }
 
+/** History between two instants (desktop only; camelCase app record). */
+export interface RangeReport {
+  from: number;
+  to: number;
+  bucketMinutes: number;
+  system: HistoryPoint[];
+  apps: AppHistory[];
+  coverage: string;
+}
+
+export interface AppHourPoint {
+  at: number;
+  cpu: number | null;
+  privateBytes: number | null;
+  observedSeconds: number;
+}
+
 export interface Settings {
   Integrations: boolean;
   IntervalSeconds: number;

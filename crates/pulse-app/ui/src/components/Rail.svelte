@@ -25,6 +25,8 @@
 </script>
 
 <nav class="rail" class:open id="rail" aria-label="Sections">
+  <!-- The groups scroll if they must; Settings and About stay pinned at the bottom of the rail. -->
+  <div class="groups">
   {#each GROUPS as g (g.label)}
     <h2 id="nav-{g.label}">{g.label}</h2>
     <ul aria-labelledby="nav-{g.label}">
@@ -38,6 +40,7 @@
       {/each}
     </ul>
   {/each}
+  </div>
   <ul class="foot">
     <li><button type="button" class="nav" aria-current={router.view === 'settings' ? 'page' : undefined} onclick={() => go('settings')}><Icon name="settings" /><span>Settings</span></button></li>
     <li><button type="button" class="nav" aria-current={router.view === 'about' ? 'page' : undefined} onclick={() => go('about')}><Icon name="about" /><span>About &amp; health</span></button></li>

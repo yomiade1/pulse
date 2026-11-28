@@ -44,7 +44,8 @@ button.health:hover { background: var(--surface2); }
 .menu-btn { display: none; }
 
 /* ---- navigation rail ---- */
-.rail { overflow-y: auto; padding: 10px 8px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--border); background: var(--win); }
+.rail { overflow: hidden; padding: 10px 8px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--border); background: var(--win); }
+.rail .groups { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 .rail h2 { font: 600 11px var(--ui); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 12px 10px 4px; }
 .rail ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .nav { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: transparent; border-radius: 6px; padding: 7px 10px; text-align: left; color: var(--text); text-decoration: none; }
@@ -52,7 +53,14 @@ button.health:hover { background: var(--surface2); }
 .nav[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .nav .live { margin-left: auto; font-size: 12px; color: var(--muted); font-weight: 400; }
 .nav[aria-current="page"] .live { color: var(--accent); }
-.rail .foot { margin-top: auto; padding-top: 10px; }
+.rail .foot { flex: none; padding-top: 10px; border-top: 1px solid var(--border); }
+/* Short windows (a 700 px tall window on a 768 px screen): compact rail so every item fits without scrolling. */
+@media (max-height: 820px) {
+  .rail { padding-block: 6px; }
+  .rail h2 { padding: 8px 10px 2px; }
+  .nav { padding-block: 5px; }
+  .rail .foot { padding-top: 6px; }
+}
 
 /* ---- content ---- */
 main { overflow-y: auto; padding: 20px 24px 32px; min-width: 0; background: var(--win); }
@@ -302,3 +310,10 @@ ul.reasons { margin: 4px 0 0; padding-left: 18px; }
 .stack i.fill { background: var(--c); }
 .c-muted { --c: var(--border-strong); }
 .chip.managed { margin-left: 6px; font-weight: 500; }
+.chartbox .plot { position: relative; min-width: 0; }
+.chartbox .plot.selectable { cursor: crosshair; touch-action: none; }
+.chartbox .sel { position: absolute; top: 0; bottom: 0; background: var(--accent-soft); border-inline: 1px solid var(--accent); pointer-events: none; }
+.zoombar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 16px 12px; }
+.zoombar .grow { flex: 1; min-width: 12ch; }
+.app-series { padding: 0 0 8px; }
+@media (forced-colors: active) { .chartbox .sel { background: Highlight; opacity: .3; border-color: Highlight; } }

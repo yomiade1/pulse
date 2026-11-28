@@ -9,7 +9,7 @@
 
 <button type="button" class="tile c-{color}" onclick={() => router.go(view)} aria-label="{label}: {value}{unit ? ` ${unit}` : ''}, {sub}. Open {label}">
   <span class="k"><Icon name={view} />{label}</span>
-  <span class="v num">{value}{#if unit}<small> {unit}</small>{/if}</span>
+  <span class="v num">{value}{#if unit}{" "}<small>{unit}</small>{/if}</span>
   <span class="s">{sub}</span>
   <Spark {data} {max} />
 </button>

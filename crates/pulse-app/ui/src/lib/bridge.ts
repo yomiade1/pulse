@@ -2,7 +2,7 @@
 // pushed update is an event. The transport is the Tauri one in the app and a recorded replay in tests.
 import { transport } from '$bridge';
 import type {
-  ActionAssessment, ActionResult, Alert, AgentInventory, AudioSession, BluetoothDevice, Bootstrap,
+  ActionAssessment, ActionResult, Alert, AgentInventory, AppHourPoint, RangeReport, AudioSession, BluetoothDevice, Bootstrap,
   ContainerInventory, FieldErrors, HealthReport, HistoryReport, PortInventory, ProcessDetail,
   PolicyView, ProjectInventory, Settings, Snapshot, StartupState, UpdateStatus, WakeReport,
 } from './types';
@@ -51,6 +51,8 @@ export const api = {
   insights: () => call<string[]>('insights'),
   history: (hours: number) => call<HistoryReport>('history', { hours }),
   exportHistory: (hours: number) => call<string>('export_history', { hours }),
+  historyRange: (from: number, to: number) => call<RangeReport>('history_range', { from, to }),
+  appHistory: (identity: string, from: number, to: number) => call<AppHourPoint[]>('app_history', { identity, from, to }),
   inspect: (pid: number, created: string, args: boolean) =>
     call<ProcessDetail>('inspect', { pid, created, arguments: args }),
   assess: (pid: number, created: string) => call<ActionAssessment>('assess', { pid, created }),
