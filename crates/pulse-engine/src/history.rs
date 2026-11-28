@@ -820,7 +820,7 @@ mod tests {
     }
 
     /// 2026-11-28T00:00:00Z, the last reading in the fixture.
-    const FIXTURE_END: i64 = 1_796_256_000_000;
+    const FIXTURE_END: i64 = 1_795_824_000_000;
 
     #[test]
     fn schema_three_file_from_the_0_3_engine_migrates_to_rollups_without_loss() {
@@ -1059,8 +1059,9 @@ mod tests {
     }
 }
 
-/// Writes `tests/fixtures/history-schema3.db` with the schema 3 writer (run once, before schema 4 existed):
-/// `PULSE_FIXTURE_OUT=... cargo test -p pulse-engine -- --ignored write_schema_three_fixture`.
+/// How `tests/fixtures/history-schema3.db` was made: this generator, run on the 0.3.0 engine (commit bdbaf71, still
+/// schema 3) with `PULSE_FIXTURE_OUT=... cargo test -p pulse-engine -- --ignored write_schema_three_fixture`.
+/// Run on this version it writes a schema 4 file, so it is kept only as the record of the fixture's contents.
 #[cfg(test)]
 mod fixture_writer {
     use super::*;
@@ -1075,7 +1076,7 @@ mod fixture_writer {
         let mut h = History::open_writer_direct(&out).unwrap();
         h.flush_interval = Duration::from_secs(60);
         // 36 hours ending 2026-11-28T00:00:00Z, one reading every 10 s, three apps.
-        let end = Timestamp::from_unix_millis(1_796_256_000_000);
+        let end = Timestamp::from_unix_millis(1_795_824_000_000);
         let n = 36 * 360;
         for i in 0..n {
             let at = end.add_seconds(-10.0 * (n - 1 - i) as f64);

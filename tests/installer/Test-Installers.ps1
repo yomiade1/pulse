@@ -120,7 +120,7 @@ $version = [int](Python-Sql $db 'PRAGMA user_version')[0]
 Expect ($version -eq $ExpectSchema) "history.db at schema $ExpectSchema after the first start (user_version $version)"
 if ($ExpectSchema -ge 4) {
 # The seeded readings end at 2026-11-28T00:00:00Z; later rows were written by the running app.
-$rolled = Python-Sql $db 'SELECT (SELECT COUNT(*) FROM readings_minute), (SELECT COUNT(*) FROM readings_hour), (SELECT SUM(observed) FROM readings_hour WHERE at <= 1796256000000), (SELECT SUM(observed) FROM app_hours)'
+$rolled = Python-Sql $db 'SELECT (SELECT COUNT(*) FROM readings_minute), (SELECT COUNT(*) FROM readings_hour), (SELECT SUM(observed) FROM readings_hour WHERE at <= 1795824000000), (SELECT SUM(observed) FROM app_hours)'
 Expect ([int]$rolled[0] -gt 0 -and [int]$rolled[1] -gt 0) "readings rolled up into minute ($($rolled[0])) and hour ($($rolled[1])) tables"
 Expect ([math]::Abs([double]$rolled[2] - $seedSeconds) -lt 1) "hour roll-ups keep every observed second ($($rolled[2]) of $seedSeconds)"
 Expect ([double]$rolled[3] -ge $seedAppSeconds) "per-app hours kept ($($rolled[3]) of $seedAppSeconds s)"
