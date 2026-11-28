@@ -5,6 +5,8 @@
 //   ?scenario=desktop  no GPU reading and no battery (absent hardware)
 //   ?scenario=blocked  another Pulse holds the instance lock
 //   ?hinted            the close-to-tray explanation was already shown
+//   ?scenario=managed  administrative policy locks integrations, command lines and the update channel
+//   ?update=available  an update is waiting to be installed
 import recording from '../../../tests/fixtures/recording.json';
 import type { Transport } from '../bridge';
 import type { Bootstrap, ProcessDetail, ProcessRow, Settings, Snapshot } from '../types';
@@ -18,6 +20,18 @@ let frame = 0;
 let settings: Settings = structuredClone(recording.bootstrap.settings as Settings);
 let startup = { enabled: false, otherProgram: null as string | null };
 const ended = new Set<string>();
+const MANAGED = {
+  locked: {
+    Integrations: 'machine', DetailedProcessAccess: 'machine', ProjectArguments: 'machine', ProjectWorkingDirectories: 'machine',
+    RedactCommandLines: 'machine', UpdateChannel: 'user',
+  } as Record<string, 'machine' | 'user'>,
+  ignored: [],
+};
+const policy = scenario === 'managed' ? MANAGED : { locked: {} as Record<string, 'machine' | 'user'>, ignored: [] };
+if (scenario === 'managed') settings = { ...settings, Integrations: false, DetailedProcessAccess: false, UpdateChannel: 'stable' };
+let update = params.get('update') === 'available'
+  ? { ...recording.bootstrap.update, state: 'available', availableVersion: '1.0.0', notes: 'Fixes and improvements.' }
+  : { ...recording.bootstrap.update };
 
 function shape(s: Snapshot): Snapshot {
   let out = s;
@@ -95,6 +109,9 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
       containers: settings.DockerEnabled ? recording.containers : null,
       agents: settings.AgentLogsEnabled ? recording.agents : null,
       view: params.get('view'),
+      policy,
+      update: { ...update, managed: 'UpdateChannel' in policy.locked },
+      notifications: params.has('notifications'),
     };
   },
   retry_engine: () => { throw 'Another copy of Pulse is still running.'; },
@@ -125,6 +142,7 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
     const patch = a.patch as Partial<Settings>;
     const errors: Record<string, string> = {};
     for (const [k, v] of Object.entries(patch)) {
+      if (k in policy.locked) { errors[k] = 'Your organization manages this setting.'; continue; }
       if (k === 'ProjectRoots') {
         for (const root of v as string[]) {
           if (!/^[A-Za-z]:\\|^\\\\/.test(root)) errors[k] = `“${root}” is not a full folder path, such as C:\\src\\app.`;
@@ -156,6 +174,10 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   hide_flyout: () => null,
   close_to_tray: () => null,
   quit_app: () => null,
+  update_status: () => update,
+  check_updates: () => (update = { ...update, state: 'current', checkedAt: Date.parse('2026-11-28T09:00:00Z'), message: null }),
+  install_update: () => { update = { ...update, state: 'installing' }; setTimeout(() => emit('pulse://update', update), 0); return null; },
+  diagnostics_bundle: () => 'C:\\Users\\dev\\Downloads\\pulse-diagnostics-20261128T090000Z.zip',
 };
 
 export const transport: Transport = {

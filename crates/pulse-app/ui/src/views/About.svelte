@@ -16,6 +16,25 @@
     return () => clearInterval(t);
   });
   const problems = $derived(h?.health ? h.health.split('; ') : []);
+  const locked = $derived(Object.entries(app.policy.locked));
+  const NAMES: Record<string, string> = {
+    Integrations: 'Command line and MCP access', DetailedProcessAccess: 'Include process command lines',
+    ProjectArguments: 'Match projects by command line', ProjectWorkingDirectories: 'Match projects by working folder',
+    RedactCommandLines: 'Hide secrets in command lines', UpdatesEnabled: 'Check for updates', UpdateChannel: 'Update channel',
+    AgentLogsEnabled: 'Coding-agent sessions', DockerEnabled: 'Docker Desktop containers',
+  };
+  let saving = $state(false);
+  async function bundle() {
+    saving = true;
+    try {
+      const path = await api.diagnosticsBundle();
+      toast(`Diagnostics saved to ${path}`, { action: { label: 'Show', run: () => api.revealPath(path) } });
+    } catch (e) {
+      toast(message(e), { tone: 'error' });
+    } finally {
+      saving = false;
+    }
+  }
 </script>
 
 <ViewHead title="About & health" sub="Pulse {app.version} · protocol {h?.protocol ?? '—'}" />
@@ -53,6 +72,27 @@
       <dt>Error log</dt><dd class="mono">{h.errorLog}</dd>
       <dt>Integrations</dt><dd>{h.integrations ? `On · ${h.pipe ?? 'pipe name unavailable'}` : 'Off (no local pipe exists)'}</dd>
     </dl>
+  </section>
+
+  <section class="panel" aria-labelledby="pol-h">
+    <header><h2 id="pol-h">Managed settings</h2></header>
+    {#if locked.length}
+      <ul class="rows">{#each locked as [field, scope] (field)}<li class="row"><div class="grow">{NAMES[field] ?? field}</div><span class="chip">{scope === 'machine' ? 'Computer policy' : 'User policy'}</span></li>{/each}</ul>
+    {:else}
+      <p class="hint">No setting is managed by policy on this PC.</p>
+    {/if}
+    {#if app.policy.ignored.length}
+      <p class="hint">Policy values Pulse did not understand: {app.policy.ignored.join('; ')}</p>
+    {/if}
+  </section>
+
+  <section class="panel" aria-labelledby="sup-h">
+    <header><h2 id="sup-h">Support</h2></header>
+    <div class="opt">
+      <div class="grow"><div>Diagnostics file</div><div class="d">Saves a zip to Downloads with versions, health, policy, the error log, process actions Pulse took and your settings without project folders. No history, process names or command lines.</div></div>
+      <button type="button" class="btn" disabled={saving} onclick={bundle}>Save diagnostics</button>
+    </div>
+    <p class="hint">Windows notifications: {app.notifications ? 'available' : 'not available (Pulse was not installed with an installer); alerts appear inside Pulse'}.</p>
   </section>
 
   {#if h.notices.length}

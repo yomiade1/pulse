@@ -6,7 +6,7 @@ import { applyTheme } from './theme';
 import { SERIES_LIMIT, toast } from './ui.svelte';
 import type {
   AgentInventory, Alert, AppRow, Bootstrap, ConfirmStyle, ContainerInventory, PortInventory, ProcessRow,
-  ProjectInventory, SeriesPoint, Settings, Snapshot, StartupState,
+  PolicyView, ProjectInventory, SeriesPoint, Settings, Snapshot, StartupState, UpdateStatus,
 } from './types';
 
 export type Target =
@@ -35,6 +35,10 @@ class AppState {
   /** Set when the window opened on a specific view (from the flyout or the command line). */
   initialView = $state<string | null>(null);
   target = $state.raw<Target | null>(null);
+  policy = $state.raw<PolicyView>({ locked: {}, ignored: [] });
+  update = $state.raw<UpdateStatus | null>(null);
+  /** Windows notifications are available (an installer registered Pulse). */
+  notifications = $state(false);
   private insightTimer = 0;
 
   apply(b: Bootstrap) {
@@ -54,6 +58,9 @@ class AppState {
     this.closeHintShown = b.closeHintShown;
     this.confirmStyle = b.confirmStyle;
     this.initialView = b.view;
+    this.policy = b.policy;
+    this.update = b.update;
+    this.notifications = b.notifications;
     if (b.settings) applyTheme(b.settings.Theme);
     this.ready = true;
   }
@@ -78,6 +85,8 @@ class AppState {
       on('pulse://projects', (p) => (this.projects = p)),
       on('pulse://containers', (c) => (this.containers = c)),
       on('pulse://agents', (a) => (this.agents = a)),
+      on('pulse://policy', (p) => (this.policy = p)),
+      on('pulse://update', (u) => (this.update = u)),
       on('pulse://navigate', (v) => onNavigate?.(v)),
       on('pulse://close-requested', () => (this.closeRequested = true)),
     ]);
@@ -121,6 +130,11 @@ class AppState {
       if (e && typeof e === 'object') return e as Record<string, string>;
       return { '': message(e) };
     }
+  }
+
+  /** Where policy fixes a setting, if it does. */
+  managed(field: keyof Settings): boolean {
+    return field in this.policy.locked;
   }
 
   // ---- lookups ----

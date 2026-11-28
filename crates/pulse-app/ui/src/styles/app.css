@@ -301,3 +301,4 @@ ul.reasons { margin: 4px 0 0; padding-left: 18px; }
 .vol-out { width: 42px; text-align: right; }
 .stack i.fill { background: var(--c); }
 .c-muted { --c: var(--border-strong); }
+.chip.managed { margin-left: 6px; font-weight: 500; }

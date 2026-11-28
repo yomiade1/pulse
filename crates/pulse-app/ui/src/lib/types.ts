@@ -249,6 +249,39 @@ export interface Settings {
   ProjectArguments: boolean;
   Alerts: boolean;
   RedactCommandLines: boolean;
+  ProjectWorkingDirectories: boolean;
+  UpdatesEnabled: boolean;
+  UpdateChannel: 'stable' | 'beta' | string;
+  AlertRules: AlertRules;
+}
+
+export interface ThresholdRule {
+  Enabled: boolean;
+  Threshold: number;
+  Seconds: number;
+}
+
+export interface VolumeRule {
+  Root: string;
+  Enabled: boolean;
+  FreeGb: number;
+}
+
+export interface AppRule {
+  Name: string;
+  Enabled: boolean;
+  CpuPercent: number | null;
+  MemoryMb: number | null;
+  Seconds: number;
+}
+
+export interface AlertRules {
+  Cpu: ThresholdRule;
+  Memory: ThresholdRule;
+  Volumes: VolumeRule;
+  VolumeOverrides: VolumeRule[];
+  Apps: AppRule[];
+  CooldownMinutes: number;
 }
 
 // ---- app bridge types (camelCase) ----
@@ -290,6 +323,26 @@ export interface Bootstrap {
   closeHintShown: boolean;
   view: string | null;
   confirmStyle: ConfirmStyle;
+  policy: PolicyView;
+  update: UpdateStatus;
+  notifications: boolean;
+}
+
+export interface PolicyView {
+  /** settings.json field name → where the policy is set. */
+  locked: Record<string, 'machine' | 'user'>;
+  ignored: string[];
+}
+
+export interface UpdateStatus {
+  state: 'off' | 'unconfigured' | 'idle' | 'checking' | 'current' | 'available' | 'installing' | 'error' | string;
+  channel: string;
+  currentVersion: string;
+  availableVersion: string | null;
+  notes: string | null;
+  checkedAt: number | null;
+  message: string | null;
+  managed: boolean;
 }
 
 export interface HealthReport {

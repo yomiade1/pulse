@@ -5,6 +5,7 @@
   import Switch from '../components/Switch.svelte';
   import ViewHead from '../components/ViewHead.svelte';
   import { api, message } from '../lib/bridge';
+  import { dateTime } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import { toast } from '../lib/ui.svelte';
   import type { Settings } from '../lib/types';
@@ -50,6 +51,40 @@
       toast(message(e), { tone: 'error' });
     }
   }
+  const m = (f: keyof Settings) => app.managed(f);
+  const u = $derived(app.update);
+  let checking = $state(false);
+  async function checkNow() {
+    checking = true;
+    try {
+      app.update = await api.checkUpdates();
+    } catch (e) {
+      toast(message(e), { tone: 'error' });
+    } finally {
+      checking = false;
+    }
+  }
+  async function install() {
+    try {
+      await api.installUpdate();
+    } catch (e) {
+      toast(message(e), { tone: 'error' });
+    }
+  }
+  const updateText = $derived.by(() => {
+    if (!u || !s) return '';
+    switch (u.state) {
+      case 'off': return 'Update checks are off.';
+      case 'unconfigured': return u.message ?? 'This build cannot install updates.';
+      case 'checking': return 'Checking…';
+      case 'available': return `Pulse ${u.availableVersion} is available.`;
+      case 'installing': return 'Downloading and verifying the update. Pulse restarts when it is installed.';
+      case 'current': return u.message ?? `Pulse ${u.currentVersion} is up to date${u.checkedAt ? ` (checked ${dateTime(u.checkedAt)})` : ''}.`;
+      case 'error': return u.message ?? 'The last check failed.';
+      default: return u.checkedAt ? `Last checked ${dateTime(u.checkedAt)}.` : 'Not checked yet.';
+    }
+  });
+  const channels = [{ value: 'stable', label: 'Stable' }, { value: 'beta', label: 'Beta' }];
   const themes = [{ value: 'System', label: 'System' }, { value: 'Light', label: 'Light' }, { value: 'Dark', label: 'Dark' }];
 </script>
 
@@ -87,17 +122,17 @@
 
     <section class="panel" aria-labelledby="p-h">
       <header><h2 id="p-h">Privacy and integrations</h2><div class="tools"><span class="chip ok"><Icon name="shield" />Nothing leaves this PC</span></div></header>
-      <Switch checked={s.Integrations} label="Command line and MCP access"
+      <Switch checked={s.Integrations} managed={m('Integrations')} label="Command line and MCP access"
         description="Lets programs running as you, including AI assistants, read live metrics, process names and ports through the pulse command. Read-only."
         onchange={(v) => set({ Integrations: v }, v ? 'Command line and MCP access is on.' : 'Command line and MCP access is off.')} />
-      <Switch checked={s.DetailedProcessAccess} disabled={!s.Integrations} label="Include process command lines"
+      <Switch checked={s.DetailedProcessAccess} managed={m('DetailedProcessAccess')} disabled={!s.Integrations} label="Include process command lines"
         description="Lets those programs read command lines too. Command lines can contain passwords and tokens, and an AI assistant may send them to its provider. Each read is logged."
         onchange={(v) => set({ DetailedProcessAccess: v }, v ? 'Command lines are now available to command line and MCP clients.' : undefined)} />
-      <Switch checked={s.RedactCommandLines} label="Hide secrets in command lines"
+      <Switch checked={s.RedactCommandLines} managed={m('RedactCommandLines')} label="Hide secrets in command lines"
         description="Replaces obvious passwords, tokens and keys with [redacted], in Pulse and for integrations."
         onchange={(v) => set({ RedactCommandLines: v })} />
-      <Switch checked={s.DockerEnabled} label="Docker Desktop containers" description="Reads the container list from the local Docker engine" onchange={(v) => set({ DockerEnabled: v })} />
-      <Switch checked={s.AgentLogsEnabled} label="Coding-agent sessions" description="Reads session IDs, folders and timestamps from Claude Code and Codex session files. Never prompts or responses." onchange={(v) => set({ AgentLogsEnabled: v })} />
+      <Switch checked={s.DockerEnabled} managed={m('DockerEnabled')} label="Docker Desktop containers" description="Reads the container list from the local Docker engine" onchange={(v) => set({ DockerEnabled: v })} />
+      <Switch checked={s.AgentLogsEnabled} managed={m('AgentLogsEnabled')} label="Coding-agent sessions" description="Reads session IDs, folders and timestamps from Claude Code and Codex session files. Never prompts or responses." onchange={(v) => set({ AgentLogsEnabled: v })} />
     </section>
 
     <section class="panel" aria-labelledby="pr-h">
@@ -116,9 +151,32 @@
         <button type="submit" class="btn small">Add</button>
       </form>
       {#if errors.ProjectRoots}<p class="error-text pad" id="root-e" role="alert">{errors.ProjectRoots}</p>{/if}
-      <Switch checked={s.ProjectArguments} label="Also match by command line"
+      <Switch checked={s.ProjectWorkingDirectories} managed={m('ProjectWorkingDirectories')} label="Also match by working folder"
+        description="Counts a process as part of a project when it was started in a folder inside it (terminals, dev servers, build tools). Reads each process's working folder locally, like command lines; each scan is logged."
+        onchange={(v) => set({ ProjectWorkingDirectories: v })} />
+      <Switch checked={s.ProjectArguments} managed={m('ProjectArguments')} label="Also match by command line"
         description="Counts a process as part of a project when its command line names a file inside the folder (for example node or python scripts). Reads command lines locally; they are not stored."
         onchange={(v) => set({ ProjectArguments: v })} />
+    </section>
+
+    <section class="panel" aria-labelledby="u-h">
+      <header><h2 id="u-h">Updates</h2></header>
+      <Switch checked={s.UpdatesEnabled} managed={m('UpdatesEnabled')} label="Check for updates"
+        description="Once a day Pulse asks GitHub Releases whether a newer version exists. Nothing is installed until you choose Install."
+        onchange={(v) => set({ UpdatesEnabled: v })} />
+      <div class="opt">
+        <div class="grow"><div>Channel{#if m('UpdateChannel')} <span class="chip managed">Managed by your organization</span>{/if}</div><div class="d">Beta also offers release candidates before they become stable releases.</div></div>
+        <Segmented label="Update channel" value={s.UpdateChannel} options={channels} disabled={m('UpdateChannel') || !s.UpdatesEnabled} onchange={(v) => set({ UpdateChannel: v })} />
+      </div>
+      <div class="opt">
+        <div class="grow"><div role="status" class="update-state">{updateText}</div>
+          {#if u?.state === 'available' && u.notes}<div class="d">{u.notes}</div>{/if}</div>
+        {#if u?.state === 'available'}
+          <button type="button" class="btn primary" onclick={install}>Install and restart</button>
+        {:else}
+          <button type="button" class="btn" disabled={!s.UpdatesEnabled || checking || u?.state === 'unconfigured' || u?.state === 'installing'} onclick={checkNow}>Check now</button>
+        {/if}
+      </div>
     </section>
 
     <section class="panel" aria-labelledby="d-h">

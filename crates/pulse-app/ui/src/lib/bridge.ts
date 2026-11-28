@@ -4,7 +4,7 @@ import { transport } from '$bridge';
 import type {
   ActionAssessment, ActionResult, Alert, AgentInventory, AudioSession, BluetoothDevice, Bootstrap,
   ContainerInventory, FieldErrors, HealthReport, HistoryReport, PortInventory, ProcessDetail,
-  ProjectInventory, Settings, Snapshot, StartupState, WakeReport,
+  PolicyView, ProjectInventory, Settings, Snapshot, StartupState, UpdateStatus, WakeReport,
 } from './types';
 
 export interface Transport {
@@ -22,6 +22,8 @@ export interface Events {
   'pulse://projects': ProjectInventory;
   'pulse://containers': ContainerInventory;
   'pulse://agents': AgentInventory;
+  'pulse://policy': PolicyView;
+  'pulse://update': UpdateStatus;
   'pulse://navigate': string;
   'pulse://close-requested': null;
 }
@@ -69,6 +71,10 @@ export const api = {
   hideFlyout: () => call<void>('hide_flyout'),
   closeToTray: () => call<void>('close_to_tray'),
   quit: () => call<void>('quit_app'),
+  updateStatus: () => call<UpdateStatus>('update_status'),
+  checkUpdates: () => call<UpdateStatus>('check_updates'),
+  installUpdate: () => call<void>('install_update'),
+  diagnosticsBundle: () => call<string>('diagnostics_bundle'),
 };
 
 export type FieldErrorsOf = FieldErrors;
