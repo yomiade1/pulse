@@ -4,8 +4,7 @@
   "mainBinaryName": "pulse-app",
   "identifier": "app.pulse.windows",
   "build": {
-    "frontendDist": "ui/dist",
-    "beforeBuildCommand": { "script": "npm run build", "cwd": "ui" }
+    "frontendDist": "ui/dist"
   },
   "app": {
     "withGlobalTauri": false,
@@ -28,6 +27,8 @@
   },
   "bundle": {
     "active": false,
-    "icon": ["icons/icon.ico"]
+    "icon": [
+      "icons/icon.ico"
+    ]
   }
 }

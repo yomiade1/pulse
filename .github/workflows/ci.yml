@@ -30,7 +30,9 @@ jobs:
           git diff --exit-code -- tests/contracts
           if ($LASTEXITCODE -ne 0) { throw 'Generated contract fixtures differ from the checked-in files. Record intended changes in tests/contracts/README.md and commit the regenerated files.' }
 
-  release-smoke:
+  # The WPF desktop is no longer released (the release build is the Tauri app below). Its published build is
+  # still smoke-tested until session 5 removes the C# sources; nothing from this job is a release artifact.
+  legacy-wpf-smoke:
     runs-on: windows-latest
     timeout-minutes: 30
     needs: build-and-test
@@ -41,20 +43,18 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
-      - name: Publish self-contained build
+      - name: Publish the legacy WPF build (not released)
         shell: powershell
-        run: ./Build.ps1 -Publish
-      - name: Published-build smoke (startup, CLI, MCP, renders, install/uninstall)
+        run: ./Build.ps1 -PublishLegacy
+      - name: Legacy published-build smoke (startup, CLI, MCP, renders, install/uninstall)
         shell: powershell
         run: ./tests/Verify-Release.ps1
       - name: Keep smoke evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: release-smoke
-          path: |
-            artifacts/release-check-*/
-            artifacts/Pulse-Windows-x64.zip
+          name: legacy-wpf-smoke
+          path: artifacts/release-check-*/
           if-no-files-found: warn
           retention-days: 14
 
@@ -102,6 +102,16 @@ jobs:
           rustup toolchain install 1.97.0 --profile minimal --component clippy --component rustfmt --target x86_64-pc-windows-msvc --target aarch64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { throw 'rustup failed' }
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: crates/pulse-app/ui/package-lock.json
+      - name: Build the app frontend (embedded by pulse-app)
+        working-directory: crates/pulse-app/ui
+        run: |
+          npm ci
+          npm run build
       - name: Clippy (including Win32 code)
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Unit tests on Windows
@@ -192,4 +202,142 @@ jobs:
           name: perf-report
           path: perf-report.json
           if-no-files-found: warn
+          retention-days: 14
+
+  # Desktop app (phase 3). The frontend and its tests run on Linux against a recorded bridge; the app itself is
+  # built, launched and measured on Windows.
+  app-frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: crates/pulse-app/ui
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: crates/pulse-app/ui/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Dependency audit
+        run: npm audit --audit-level=moderate
+      - name: Type check (svelte-check, warnings fail)
+        run: npm run check
+      - name: Unit tests (formatting, scales, table logic, colour contrast)
+        run: npm test
+      - name: Production build
+        run: npm run build
+      - name: Playwright browser
+        run: npx playwright install --with-deps chromium
+      - name: Screenshots, axe and keyboard walkthroughs against the recorded bridge
+        run: npx playwright test
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: app-frontend-report
+          path: |
+            crates/pulse-app/ui/playwright-report/
+            crates/pulse-app/ui/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  app-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Toolchain (rust-toolchain.toml)
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'rustup failed' }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: app-x64
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: crates/pulse-app/ui/package-lock.json
+      - name: Frontend
+        working-directory: crates/pulse-app/ui
+        run: |
+          npm ci
+          npm run build
+      - name: tauri build (x64, no installer; installers are session 4)
+        working-directory: crates/pulse-app
+        shell: pwsh
+        run: |
+          & ui/node_modules/.bin/tauri.cmd build --no-bundle --ci
+          if ($LASTEXITCODE -ne 0) { throw 'tauri build failed' }
+      - name: CLI (used by the smoke test)
+        run: cargo build --release --locked -p pulse-cli
+      - name: Smoke and performance (window open, hidden to tray, quit)
+        shell: powershell
+        run: ./tests/app/Smoke-App.ps1 -App target/release/pulse-app.exe -Cli target/release/pulse.exe -Out artifacts/app-smoke -Seconds 60
+      - name: Binary size
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($b in 'pulse-app.exe', 'pulse.exe') { $f = Get-Item "target/release/$b" -ErrorAction SilentlyContinue; if ($f) { "| x64 | $b | $([math]::Round($f.Length / 1KB)) KiB |" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY } }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: app-smoke
+          path: artifacts/app-smoke/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Pulse-Windows-x64
+          path: |
+            target/release/pulse-app.exe
+            target/release/pulse.exe
+          retention-days: 14
+
+  app-windows-arm64:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Toolchain (rust-toolchain.toml) with the ARM64 target
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal --target aarch64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'rustup failed' }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: app-arm64
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: crates/pulse-app/ui/package-lock.json
+      - name: Frontend
+        working-directory: crates/pulse-app/ui
+        run: |
+          npm ci
+          npm run build
+      - name: tauri build (ARM64, build only; no ARM64 runner)
+        working-directory: crates/pulse-app
+        shell: pwsh
+        run: |
+          & ui/node_modules/.bin/tauri.cmd build --no-bundle --ci --target aarch64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'tauri build failed' }
+          cargo build --release --locked --target aarch64-pc-windows-msvc -p pulse-cli
+          if ($LASTEXITCODE -ne 0) { throw 'CLI build failed' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Pulse-Windows-arm64
+          path: |
+            target/aarch64-pc-windows-msvc/release/pulse-app.exe
+            target/aarch64-pc-windows-msvc/release/pulse.exe
           retention-days: 14

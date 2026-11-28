@@ -2,8 +2,8 @@
 param()
 $ErrorActionPreference = 'Stop'
 $pulseRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$pulseBinary = Join-Path $pulseRoot 'artifacts\Pulse-Windows\Pulse.Desktop.exe'
-$pulseCli = Join-Path $pulseRoot 'artifacts\Pulse-Windows\Pulse.Cli.exe'
+$pulseBinary = Join-Path $pulseRoot 'artifacts\legacy-wpf\Pulse.Desktop.exe'
+$pulseCli = Join-Path $pulseRoot 'artifacts\legacy-wpf\Pulse.Cli.exe'
 $pulseRun = Join-Path $pulseRoot ('artifacts\release-check-' + [DateTime]::UtcNow.ToString('yyyyMMddHHmmss'))
 $pulseData = Join-Path $pulseRun 'data'
 [IO.Directory]::CreateDirectory($pulseData) | Out-Null

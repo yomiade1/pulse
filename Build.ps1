@@ -1,5 +1,7 @@
 [CmdletBinding()]
-param([switch]$Test, [switch]$Publish)
+# The C# solution (0.2.1 engine, WPF desktop and CLI) is no longer released; the release build is the Tauri app
+# (crates/pulse-app, see README). -PublishLegacy still publishes the WPF desktop for the legacy smoke test only.
+param([switch]$Test, [switch]$PublishLegacy)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $pulseDotnet = Join-Path $PSScriptRoot '.dotnet\dotnet.exe'
@@ -22,13 +24,11 @@ if ($Test) {
     & '.\tests\Pulse.Tests\bin\Release\net10.0-windows\Pulse.Tests.exe'
     if ($LASTEXITCODE -ne 0) { throw 'Integration tests failed' }
 }
-if ($Publish) {
+if ($PublishLegacy) {
     foreach ($project in @('Pulse.Desktop', 'Pulse.Cli')) {
-        Invoke-PulseDotnet @('publish', "src/$project/$project.csproj", '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '-o', 'artifacts/Pulse-Windows', '-p:RestoreSources=https://api.nuget.org/v3/index.json')
+        Invoke-PulseDotnet @('publish', "src/$project/$project.csproj", '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '-o', 'artifacts/legacy-wpf', '-p:RestoreSources=https://api.nuget.org/v3/index.json')
     }
-    Copy-Item -LiteralPath README.md, Install-Pulse.ps1, Uninstall-Pulse.ps1, VALIDATION.md, IMPLEMENTATION-STATUS.md -Destination artifacts/Pulse-Windows -Force
-    if (Test-Path -LiteralPath '.dotnet\LICENSE.txt') { Copy-Item -LiteralPath '.dotnet\LICENSE.txt' -Destination 'artifacts/Pulse-Windows/DOTNET-LICENSE.txt' -Force }
-    if (Test-Path -LiteralPath '.dotnet\ThirdPartyNotices.txt') { Copy-Item -LiteralPath '.dotnet\ThirdPartyNotices.txt' -Destination 'artifacts/Pulse-Windows/DOTNET-ThirdPartyNotices.txt' -Force }
-    Compress-Archive -Path 'artifacts/Pulse-Windows/*' -DestinationPath 'artifacts/Pulse-Windows-x64.zip' -Force
-    Get-FileHash -LiteralPath 'artifacts/Pulse-Windows-x64.zip' -Algorithm SHA256 | Format-List
+    Copy-Item -LiteralPath README.md, Install-Pulse.ps1, Uninstall-Pulse.ps1, VALIDATION.md, IMPLEMENTATION-STATUS.md -Destination artifacts/legacy-wpf -Force
+    if (Test-Path -LiteralPath '.dotnet\LICENSE.txt') { Copy-Item -LiteralPath '.dotnet\LICENSE.txt' -Destination 'artifacts/legacy-wpf/DOTNET-LICENSE.txt' -Force }
+    if (Test-Path -LiteralPath '.dotnet\ThirdPartyNotices.txt') { Copy-Item -LiteralPath '.dotnet\ThirdPartyNotices.txt' -Destination 'artifacts/legacy-wpf/DOTNET-ThirdPartyNotices.txt' -Force }
 }

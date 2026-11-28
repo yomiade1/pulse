@@ -1,9 +1,9 @@
 [CmdletBinding()]
 param([string]$Destination = (Join-Path $env:LOCALAPPDATA 'Programs\PulseWindows'), [switch]$NoShortcut)
 $ErrorActionPreference = 'Stop'
-$pulseSource = if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Pulse.Desktop.exe')) { $PSScriptRoot } else { Join-Path $PSScriptRoot 'artifacts\Pulse-Windows' }
+$pulseSource = if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Pulse.Desktop.exe')) { $PSScriptRoot } else { Join-Path $PSScriptRoot 'artifacts\legacy-wpf' }
 $pulseExe = Join-Path $pulseSource 'Pulse.Desktop.exe'
-if (-not (Test-Path -LiteralPath $pulseExe)) { throw 'Publish Pulse before installing.' }
+if (-not (Test-Path -LiteralPath $pulseExe)) { throw 'This installs the legacy WPF desktop: run Build.ps1 -PublishLegacy first. The current app is crates/pulse-app (see README).' }
 # The version recorded in the install marker comes from the built executable (Directory.Build.props), not a literal.
 $pulseVersion = (Get-Item -LiteralPath $pulseExe).VersionInfo.ProductVersion
 if ($Destination -notmatch '^[A-Za-z]:[\\/]') { throw 'Destination must be an absolute local drive directory.' }

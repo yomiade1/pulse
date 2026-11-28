@@ -19,6 +19,8 @@ allow = [
     "BSD-2-Clause",
     "BSD-3-Clause",
     "ISC",
+    # File-level copyleft, used unmodified by Tauri's HTML tooling (cssparser, selectors) and dirs (option-ext).
+    "MPL-2.0",
 ]
 
 [licenses.private]
