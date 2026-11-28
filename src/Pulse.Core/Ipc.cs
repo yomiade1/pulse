@@ -86,6 +86,8 @@ public sealed class Arguments
 public static class Ipc
 {
     const int RequestLimit = 65536, ResponseLimit = 4 * 1024 * 1024, Listeners = 4;
+    // Time allowed to receive one request line, then to compute and write the reply.
+    public static readonly TimeSpan ReadDeadline = TimeSpan.FromSeconds(2), AnswerDeadline = TimeSpan.FromSeconds(10);
     public static string PipeName => "PulseWindows-" + WindowsIdentity.GetCurrent().User!.Value;
 
     static readonly ArgumentSpec Filter = new("filter", "string", "Case-insensitive substring of the app/process name or executable path", MaxLength: 260);
@@ -261,11 +263,18 @@ public static class Ipc
 
     static async Task Handle(NamedPipeServerStream pipe, IpcEndpoints endpoints, CancellationToken ct)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(10000);
-        string? line = await ReadLine(pipe, RequestLimit, timeout.Token);
+        // A client must send its request promptly; an idle connection cannot hold a listener for the full answer budget (S4).
+        string? line;
+        using (var reading = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        {
+            reading.CancelAfter(ReadDeadline);
+            line = await ReadLine(pipe, RequestLimit, reading.Token);
+        }
+
         if (line is null)
             return;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(AnswerDeadline);
         var answer = await Answer(line, endpoints, timeout.Token);
         byte[] payload = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(answer) + "\n");
         if (payload.Length > ResponseLimit)

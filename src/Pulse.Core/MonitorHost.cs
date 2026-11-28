@@ -15,6 +15,10 @@ public sealed class MonitorHost : IAsyncDisposable
     AgentInventory? agents;
     ProjectInventory? projects;
     Task? sampling, ipc, optional;
+    readonly SemaphoreSlim settingsChanged = new(0);
+    // History retries back off from 5 seconds to 10 minutes instead of reopening on every sample (B9).
+    readonly Backoff historyRetry = new(TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(10));
+    public static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(3);
 
     // Current health problems by source (collector, history, discovery, ipc); cleared when that source recovers.
     public string? Failure => failures.IsEmpty ? null : string.Join("; ", failures.OrderBy(f => f.Key).Select(f => f.Value));
@@ -44,15 +48,31 @@ public sealed class MonitorHost : IAsyncDisposable
     // Empty message means every source has recovered.
     public event Action<string>? Failed;
     public event Action<Alert>? Alerted;
+    // One-time messages the user should see once (recovered settings, quarantined history); not a lasting health state.
+    public event Action<string>? Notice;
+    // Set when settings had to be recovered at startup; shown by the desktop once it is ready.
+    public string? StartupNotice { get; }
+
     public MonitorHost()
     {
         settings = DataPaths.Load();
+        StartupNotice = DataPaths.TakeRecoveryNotice();
+        if (StartupNotice is not null)
+            failures["settings"] = StartupNotice;
+    }
+
+    void Notify(string message)
+    {
+        ErrorLog.Note(message);
+        Notice?.Invoke(message);
     }
 
     public void Configure(Settings value)
     {
         DataPaths.Save(value);
         Volatile.Write(ref settings, value);
+        Recovered("settings");
+        settingsChanged.Release();
         Volatile.Write(ref projects, null);
         Volatile.Write(ref agents, null);
         Volatile.Write(ref containers, null);
@@ -63,7 +83,14 @@ public sealed class MonitorHost : IAsyncDisposable
         if (sampling is not null)
             throw new InvalidOperationException("Host already started");
         sampling = Task.Run(SampleLoop);
-        ipc = Task.Run(() => Ipc.Serve(new IpcEndpoints(() => Current, () => Settings.Integrations)
+        ipc = Task.Run(IpcLoop);
+        optional = Task.Run(OptionalLoop);
+    }
+
+    // The pipe exists only while integrations are enabled (S4); it is created and removed as settings change.
+    async Task IpcLoop()
+    {
+        var endpoints = new IpcEndpoints(() => Current, () => Settings.Integrations)
         {
             DetailedAccess = () => Settings.DetailedProcessAccess,
             Health = () => Failure,
@@ -73,8 +100,47 @@ public sealed class MonitorHost : IAsyncDisposable
                 ErrorLog.Write(context, e);
                 Report("ipc", context + ": " + e.Message);
             }
-        }, stop.Token));
-        optional = Task.Run(OptionalLoop);
+        };
+        while (!stop.IsCancellationRequested)
+        {
+            if (!Settings.Integrations)
+            {
+                Recovered("ipc");
+                await WaitForSettings();
+                continue;
+            }
+
+            using var serving = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+            var server = Ipc.Serve(endpoints, serving.Token);
+            while (!stop.IsCancellationRequested && Settings.Integrations && !server.IsCompleted)
+                await WaitForSettings();
+            serving.Cancel();
+            try
+            {
+                await server;
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception e)
+            {
+                ErrorLog.Write("IPC server stopped", e);
+                Report("ipc", "Local integration server stopped: " + e.Message);
+                await WaitForSettings();
+            }
+        }
+    }
+
+    // Returns when settings change, after a short poll interval, or on shutdown.
+    async Task WaitForSettings()
+    {
+        try
+        {
+            await settingsChanged.WaitAsync(TimeSpan.FromSeconds(2), stop.Token);
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     async Task SampleLoop()
@@ -125,18 +191,8 @@ public sealed class MonitorHost : IAsyncDisposable
                 recent.Enqueue(new(s.Id, s.At, s.Interval, s.Cpu, s.MemoryUsed, s.Download, s.Upload));
                 while (recent.Count > 1800)
                     recent.TryDequeue(out _);
-                try
-                {
-                    history ??= new History(HistoryPath);
-                    history.Append(s, Settings.RetentionDays);
-                    Recovered("history");
-                }
-                catch (IOException e)
-                {
-                    Report("history", "History unavailable: " + e.Message);
-                    history?.Dispose();
-                    history = null;
-                }
+                if (historyRetry.Ready(DateTimeOffset.UtcNow))
+                    history = RecordHistory(history, s);
 
                 foreach (var alert in thresholds.Observe(s))
                     Alerted?.Invoke(alert);
@@ -148,6 +204,56 @@ public sealed class MonitorHost : IAsyncDisposable
         {
             history?.Dispose();
             collector?.Dispose();
+        }
+    }
+
+    // One history attempt. Corrupt files are quarantined and replaced; other failures back off; a newer schema pauses recording.
+    History? RecordHistory(History? history, Snapshot s)
+    {
+        var now = DateTimeOffset.UtcNow;
+        try
+        {
+            if (history is null)
+            {
+                history = History.OpenWriter(HistoryPath, out var quarantined);
+                if (quarantined is not null)
+                    Notify($"The history database was damaged. It was moved to {quarantined} and a new history was started.");
+            }
+
+            history.Append(s, Settings.RetentionDays);
+            historyRetry.Succeed();
+            Recovered("history");
+            return history;
+        }
+        catch (HistoryException e)when (e.Newer)
+        {
+            history?.Dispose();
+            historyRetry.Defer(now, TimeSpan.FromHours(1));
+            Report("history", "History was recorded by a newer Pulse version; recording is paused so that data is not changed. Update Pulse to resume.");
+            return null;
+        }
+        catch (HistoryException e)when (e.Corrupt && history is not null)
+        {
+            // Damage found while writing: close the handle so the file can be moved, then start fresh on the next sample.
+            history.Dispose();
+            try
+            {
+                string moved = History.Quarantine(HistoryPath);
+                Notify($"The history database was damaged ({e.Message}). It was moved to {moved} and a new history was started.");
+            }
+            catch (Exception move)when (move is IOException or UnauthorizedAccessException)
+            {
+                Report("history", $"History is damaged and could not be moved aside (retrying in {historyRetry.Fail(now).TotalSeconds:0} s): {move.Message}");
+            }
+
+            return null;
+        }
+        catch (Exception e)when (e is IOException or UnauthorizedAccessException)
+        {
+            history?.Dispose();
+            var delay = historyRetry.Fail(now);
+            Report("history", $"History unavailable (retrying in {delay.TotalSeconds:0} s): {e.Message}");
+            return null;
         }
     }
 
@@ -238,27 +344,19 @@ public sealed class MonitorHost : IAsyncDisposable
 
     public string[] Insights(Snapshot? s) => thresholds.Describe(s);
 
+    // Shutdown is bounded (B13): a loop stuck in a provider is abandoned after ShutdownTimeout and logged.
     public async ValueTask DisposeAsync()
     {
         stop.Cancel();
-        foreach (var task in new[] { sampling, ipc, optional })
+        string[] names = ["sampling", "ipc", "discovery"];
+        int[] stuck = await Shutdown.WaitAll([sampling, ipc, optional], ShutdownTimeout, ErrorLog.Write);
+        if (stuck.Length > 0)
         {
-            if (task is null)
-                continue;
-            try
-            {
-                await task;
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception e)
-            {
-                // Shutdown must complete even if a loop faulted; keep the evidence.
-                ErrorLog.Write("Host task faulted during shutdown", e);
-            }
+            ErrorLog.Write("Shutdown timed out", new TimeoutException("Did not stop within " + ShutdownTimeout.TotalSeconds + " s: " + string.Join(", ", stuck.Select(i => names[i]))));
+            return; // The abandoned loops still observe the token, so it is not disposed.
         }
 
         stop.Dispose();
+        settingsChanged.Dispose();
     }
 }
