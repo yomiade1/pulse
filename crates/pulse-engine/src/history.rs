@@ -206,7 +206,7 @@ impl History {
         }
 
         let flush = self.last_flush.elapsed() >= self.flush_interval || self.pending.len() > 20_000;
-        let prune = self.writes % 30 == 0;
+        let prune = self.writes.is_multiple_of(30);
         self.writes += 1;
         let tx = self.db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         tx.prepare_cached(INSERT_READING)?.execute(params![

@@ -1,10 +1,6 @@
 //! Operating-system access. Every function here has a Windows implementation (in `windows/`) and a portable
 //! fallback that reports the capability as unavailable, so the rest of the engine builds and is tested anywhere.
 
-use crate::engine::Sampler;
-use crate::model::*;
-use crate::settings::SettingsStore;
-
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
@@ -12,7 +8,9 @@ pub use windows::*;
 
 #[cfg(not(windows))]
 mod fallback {
-    use super::*;
+    use crate::engine::Sampler;
+    use crate::model::*;
+    use crate::settings::SettingsStore;
     use crate::time::Timestamp;
 
     const UNSUPPORTED: &str = "This collector is only available on Windows";

@@ -96,8 +96,8 @@ pub fn full_path(path: &str) -> Option<String> {
         return None;
     }
     let p = path.replace('/', "\\");
-    let (prefix, rest) = if p.starts_with(r"\\") {
-        let parts: Vec<&str> = p[2..].splitn(3, '\\').collect();
+    let (prefix, rest) = if let Some(unc) = p.strip_prefix(r"\\") {
+        let parts: Vec<&str> = unc.splitn(3, '\\').collect();
         if parts.len() < 2 || parts[0].is_empty() || parts[1].is_empty() {
             return None;
         }
