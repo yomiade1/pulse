@@ -23,15 +23,66 @@ public static class DataPaths
     public static string Root => Environment.GetEnvironmentVariable("PULSE_DATA_DIR")is { Length: > 0 } path && System.IO.Path.IsPathFullyQualified(path) ? path : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PulseWindows");
     public static string SettingsFile => System.IO.Path.Combine(Root, "settings.json");
 
-    public static Settings Load()
+    public static Settings Load() => Load(out _);
+
+    // Reads settings.json; when it is damaged, falls back to settings.json.bak and then to defaults.
+    // A damaged file is kept as settings.json.damaged so the next Save cannot overwrite the good backup with it.
+    // notice describes what was recovered and is null when the file was readable or simply absent.
+    public static Settings Load(out string? notice)
+    {
+        notice = null;
+        string? failure = null;
+        if (Read(SettingsFile, ref failure) is { } current)
+            return current;
+        if (failure is null)
+            return new(); // First run: no file yet.
+        var backup = Read(SettingsFile + ".bak", ref failure);
+        try
+        {
+            File.Copy(SettingsFile, SettingsFile + ".damaged", true);
+            if (backup is not null)
+                File.Copy(SettingsFile + ".bak", SettingsFile, true);
+            else
+                File.Delete(SettingsFile);
+        }
+        catch (Exception e)when (e is IOException or UnauthorizedAccessException)
+        {
+            // Recovery is best effort; the reading below is still correct for this run.
+        }
+
+        notice = backup is not null ? $"Settings could not be read ({failure}); restored the previous saved settings from settings.json.bak. The damaged file was kept as settings.json.damaged." : $"Settings could not be read ({failure}) and no usable backup exists; default settings are in use. The damaged file was kept as settings.json.damaged.";
+        lock (noticeGate)
+            pendingNotice = notice;
+        return backup ?? new();
+    }
+
+    static readonly object noticeGate = new();
+    static string? pendingNotice;
+
+    // Returns the last recovery notice once, so whichever component shows it first consumes it.
+    public static string? TakeRecoveryNotice()
+    {
+        lock (noticeGate)
+        {
+            var notice = pendingNotice;
+            pendingNotice = null;
+            return notice;
+        }
+    }
+
+    // Null with failure unset means the file does not exist; null with failure set means it exists but is unusable.
+    static Settings? Read(string path, ref string? failure)
     {
         try
         {
-            return JsonSerializer.Deserialize<Settings>(File.ReadAllText(SettingsFile)) ?? new();
+            if (!File.Exists(path))
+                return null;
+            return JsonSerializer.Deserialize<Settings>(File.ReadAllText(path)) ?? throw new JsonException("file contains null");
         }
-        catch (Exception e)when (e is IOException or JsonException or UnauthorizedAccessException)
+        catch (Exception e)when (e is IOException or JsonException or UnauthorizedAccessException or NotSupportedException)
         {
-            return new();
+            failure ??= e is JsonException ? "invalid JSON" : e.Message;
+            return null;
         }
     }
 
