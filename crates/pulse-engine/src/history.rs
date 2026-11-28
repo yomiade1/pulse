@@ -722,3 +722,73 @@ mod tests {
         );
     }
 }
+
+/// Writes `tests/fixtures/history-schema3.db` with the schema 3 writer (run once, before schema 4 existed):
+/// `PULSE_FIXTURE_OUT=... cargo test -p pulse-engine -- --ignored write_schema_three_fixture`.
+#[cfg(test)]
+mod fixture_writer {
+    use super::*;
+    use crate::model::AppRow;
+    use crate::samples;
+
+    #[test]
+    #[ignore]
+    fn write_schema_three_fixture() {
+        let out = PathBuf::from(std::env::var("PULSE_FIXTURE_OUT").expect("PULSE_FIXTURE_OUT"));
+        let _ = std::fs::remove_file(&out);
+        let mut h = History::open_writer_direct(&out).unwrap();
+        h.flush_interval = Duration::from_secs(60);
+        // 36 hours ending 2026-11-28T00:00:00Z, one reading every 10 s, three apps.
+        let end = Timestamp::from_unix_millis(1_796_256_000_000);
+        let n = 36 * 360;
+        for i in 0..n {
+            let at = end.add_seconds(-10.0 * (n - 1 - i) as f64);
+            let cpu = 10.0 + (i % 120) as f64 / 4.0;
+            let apps = vec![
+                AppRow {
+                    identity: r"C:\PROGRAM FILES\NODEJS\NODE.EXE".into(),
+                    name: "node.exe".into(),
+                    cpu: Some(cpu / 2.0),
+                    private_bytes: Some(400 << 20),
+                    processes: 3,
+                    memory_unavailable: 0,
+                    cpu_unavailable: 0,
+                    cpu_partial: false,
+                },
+                AppRow {
+                    identity: r"C:\WINDOWS\EXPLORER.EXE".into(),
+                    name: "explorer.exe".into(),
+                    cpu: Some(1.5),
+                    private_bytes: Some(120 << 20),
+                    processes: 1,
+                    memory_unavailable: 0,
+                    cpu_unavailable: 0,
+                    cpu_partial: false,
+                },
+                AppRow {
+                    identity: r"C:\TOOLS\BUILD.EXE".into(),
+                    name: "build.exe".into(),
+                    cpu: if i % 7 == 0 { None } else { Some(5.0) },
+                    private_bytes: Some(64 << 20),
+                    processes: 2,
+                    memory_unavailable: 0,
+                    cpu_unavailable: i32::from(i % 5 == 0),
+                    cpu_partial: i % 5 == 0,
+                },
+            ];
+            let mut s = samples::snapshot(Some(at), 10.0, Some(cpu), Some(apps), None, false);
+            s.memory_used = samples::metric(Some(8e9 + (i % 50) as f64 * 1e7), "bytes");
+            s.download = samples::metric(Some(1000.0 * (i % 13) as f64), "bytes/s");
+            s.upload = samples::metric(Some(200.0 * (i % 7) as f64), "bytes/s");
+            // Retention of 90 days keeps every row; flush each hour of samples.
+            h.append(&s, 90).unwrap();
+            if i % 360 == 0 {
+                h.flush().unwrap();
+            }
+        }
+        drop(h);
+        let db = Connection::open(&out).unwrap();
+        db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE; VACUUM;")
+            .unwrap();
+    }
+}
