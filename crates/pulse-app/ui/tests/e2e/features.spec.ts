@@ -271,3 +271,22 @@ test('agent sessions show running and idle; containers show CPU, memory and Comp
   await expect(row).toContainText('182 MB of 8 GB');
   await audit(page, 'containers with stats');
 });
+
+test.describe('screenshots of 1.0 views', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('managed settings', async ({ page }) => {
+    await open(page, 'settings', { query: 'scenario=managed', ticks: 2 });
+    await page.getByRole('region', { name: 'Privacy and integrations' }).scrollIntoViewIfNeeded();
+    await page.mouse.move(0, 0);
+    await expect(page).toHaveScreenshot('settings-managed.png');
+  });
+
+  test('process tree', async ({ page }) => {
+    await open(page, 'processes', { ticks: 2 });
+    await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Tree' }).click();
+    await expect(page.getByRole('table', { name: 'Process tree' }).locator('tbody tr td.name').filter({ hasText: '↳' }).first()).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(page).toHaveScreenshot('processes-tree.png');
+  });
+});
