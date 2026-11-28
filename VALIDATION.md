@@ -1,5 +1,18 @@
 # Validation record
 
+## 0.3.0 Rust engine, CLI and MCP (phase 2, 2026-11-28)
+
+Run by GitHub Actions in CI run [46183090014](https://github.com/yomiade1/pulse/actions/runs/46183090014) at commit `d038e63` (all seven jobs passed). The Rust tests were also run on Linux during development; Win32 code was only compiled there (cross-check against MinGW), never run.
+
+- `rust-linux` (Ubuntu) and `rust-windows` (`windows-latest`): `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `cargo test`: 110 tests passed on both (85 engine, 15 contract fixtures in process, 4 ipc, 3 cli, 3 parity logic). Release builds for x64 and ARM64 succeeded; ARM64 binaries were built but not run (no ARM64 runner).
+- Live contract replay (`pulse-contracts` against a real `pulse-host`): every operation over the pipe matched its fixture, the pipe-reachable `errors.json` cases and the MCP `absent`/`running` cases passed, a damaged `history.db` was quarantined with a notice (B9), the pipe did not exist with integrations off and disappeared again after turning them off (S4), an idle client was dropped within the read deadline (S4), the guard blocked the requesting process ancestry, shutdown finished within its bound (B13), and the CLI rejected `--limt` with exit 2 and reported an absent host with exit 3 (B16).
+- `rust-parity` (C# 0.2.1 host and Rust host side by side, 10 rounds): every check passed in 10 of 10 rounds, including process count (150 vs 149), identical process and app identities, names and paths, memory total, system-volume size and free space, GPU, core count, power state, 67 of 67 port rows with the same owning PIDs, and both healthy. An earlier run of the same check found a real defect (a transient `ERROR_PIPE_BUSY` stuck in health), fixed in `d038e63`.
+- `rust-performance` (host hidden, integrations off, 2 s sampling, 60 s window, 4 logical processors): 0.039% machine CPU (0.094 CPU-s), 8.1 MB private memory (8.2 MB peak), 17.2 MB working set. Targets: under 0.5% and 40 MB.
+- `rust-deny`: licenses, advisories, bans and sources passed (after moving to rusqlite 0.43 for RUSTSEC-2026-0459 and removing `chrono`, RUSTSEC-2026-0543).
+- C# `build-and-test` (including the contract drift check after the S2 description change) and `release-smoke` still pass.
+
+Not verified: any run in an ordinary non-elevated desktop session or on a physical machine; ARM64 execution; Docker, audio and Bluetooth providers against real devices; catalog signature results on real system binaries (the inspector is exercised only for the test process); redaction against real command lines beyond the unit cases; upgrade of a real 0.2.1 user's data directory (covered by schema 2 and 3 fixtures only); `Engine::execute` (no test terminates a process).
+
 ## 0.2.1 stabilisation (2026-11-28)
 
 Everything below was run by GitHub Actions on `windows-latest` (Windows 10.0.26100, an administrator runner account) in CI run [46176763285](https://github.com/yomiade1/pulse/actions/runs/46176763285) at commit `ca1f14f`. The unit suite was also run on Linux (Ubuntu 24.04, system SQLite) during development. Nothing here was run on a physical laptop or in an ordinary non-elevated desktop session.
