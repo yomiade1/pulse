@@ -8,3 +8,4 @@ artifacts/
 marketing/preview-*.png
 marketing/VALIDATION.txt
 /target/
+!crates/**/src/bin/
