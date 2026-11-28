@@ -245,9 +245,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # Installers (phase 5): the per-user NSIS setup and the per-machine MSI are built, installed, upgraded from a seeded
+  # 0.2.1 install and uninstalled silently; the smoke and performance test runs against the installed app. Binaries
+  # and installers are signed only when signing secrets exist (docs/RELEASE.md); otherwise they are unsigned.
   app-windows:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    env:
+      HAS_AZURE_SIGNING: ${{ secrets.AZURE_CLIENT_SECRET != '' }}
+      HAS_PFX_SIGNING: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -265,45 +271,57 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: crates/pulse-app/ui/package-lock.json
-      - name: Frontend
-        working-directory: crates/pulse-app/ui
-        run: |
-          npm ci
-          npm run build
-      - name: tauri build (x64, no installer; installers are session 4)
-        working-directory: crates/pulse-app
+      - name: Signing setup (only with signing secrets)
+        if: env.HAS_AZURE_SIGNING == 'true' || env.HAS_PFX_SIGNING == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+        run: ./packaging/sign/Setup-Signing.ps1
+      - name: Build installers (x64)
+        shell: pwsh
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: ./packaging/Build-Installers.ps1 -Target x86_64-pc-windows-msvc -Out artifacts/installers
+      - name: Install, migrate from 0.2.1, smoke, reinstall and uninstall (NSIS and MSI)
         shell: pwsh
         run: |
-          & ui/node_modules/.bin/tauri.cmd build --no-bundle --ci
-          if ($LASTEXITCODE -ne 0) { throw 'tauri build failed' }
-      - name: CLI (used by the smoke test)
-        run: cargo build --release --locked -p pulse-cli
-      - name: Smoke and performance (window open, hidden to tray, quit)
-        shell: powershell
-        run: ./tests/app/Smoke-App.ps1 -App target/release/pulse-app.exe -Cli target/release/pulse.exe -Out artifacts/app-smoke -Seconds 60
-      - name: Binary size
+          $setup = Get-ChildItem artifacts/installers -Filter '*-setup.exe' | Select-Object -First 1
+          $msi = Get-ChildItem artifacts/installers -Filter '*.msi' | Select-Object -First 1
+          ./tests/installer/Test-Installers.ps1 -Setup $setup.FullName -Msi $msi.FullName -Out artifacts/installer-test -Seconds 60 -ExpectSchema 3
+          $code = $?
+          foreach ($f in 'artifacts/installer-test/summary.md', 'artifacts/installer-test/smoke/summary.md') { if (Test-Path $f) { Get-Content $f | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY } }
+          if (-not $code) { throw 'Installer test failed' }
+      - name: Sizes
         if: always()
         shell: pwsh
         run: |
-          foreach ($b in 'pulse-app.exe', 'pulse.exe') { $f = Get-Item "target/release/$b" -ErrorAction SilentlyContinue; if ($f) { "| x64 | $b | $([math]::Round($f.Length / 1KB)) KiB |" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY } }
+          '## Installers (x64)', '', '| File | Size |', '|---|---|' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          Get-ChildItem artifacts/installers -File -ErrorAction SilentlyContinue | ForEach-Object { "| $($_.Name) | $([math]::Round($_.Length / 1KB)) KiB |" } | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: app-smoke
-          path: artifacts/app-smoke/
+          name: installer-test
+          path: artifacts/installer-test/
           if-no-files-found: warn
           retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Pulse-Windows-x64
-          path: |
-            target/release/pulse-app.exe
-            target/release/pulse.exe
+          path: artifacts/installers/
           retention-days: 14
 
   app-windows-arm64:
     runs-on: windows-latest
     timeout-minutes: 45
+    env:
+      HAS_AZURE_SIGNING: ${{ secrets.AZURE_CLIENT_SECRET != '' }}
+      HAS_PFX_SIGNING: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -321,23 +339,48 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: crates/pulse-app/ui/package-lock.json
-      - name: Frontend
-        working-directory: crates/pulse-app/ui
-        run: |
-          npm ci
-          npm run build
-      - name: tauri build (ARM64, build only; no ARM64 runner)
-        working-directory: crates/pulse-app
+      - name: Signing setup (only with signing secrets)
+        if: env.HAS_AZURE_SIGNING == 'true' || env.HAS_PFX_SIGNING == 'true'
         shell: pwsh
-        run: |
-          & ui/node_modules/.bin/tauri.cmd build --no-bundle --ci --target aarch64-pc-windows-msvc
-          if ($LASTEXITCODE -ne 0) { throw 'tauri build failed' }
-          cargo build --release --locked --target aarch64-pc-windows-msvc -p pulse-cli
-          if ($LASTEXITCODE -ne 0) { throw 'CLI build failed' }
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+        run: ./packaging/sign/Setup-Signing.ps1
+      - name: Build installers (ARM64, build only; no ARM64 runner)
+        shell: pwsh
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: ./packaging/Build-Installers.ps1 -Target aarch64-pc-windows-msvc -Out artifacts/installers
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Pulse-Windows-arm64
-          path: |
-            target/aarch64-pc-windows-msvc/release/pulse-app.exe
-            target/aarch64-pc-windows-msvc/release/pulse.exe
+          path: artifacts/installers/
           retention-days: 14
+
+  # CycloneDX bills of materials for the Rust workspace and the frontend's npm dependencies.
+  sbom:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Toolchain (rust-toolchain.toml)
+        run: rustup toolchain install 1.97.0 --profile minimal
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: crates/pulse-app/ui/package-lock.json
+      - name: SBOMs (CycloneDX JSON)
+        run: ./packaging/sbom.sh artifacts/sbom
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sbom
+          path: artifacts/sbom/
+          retention-days: 30

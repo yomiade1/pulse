@@ -1,0 +1,162 @@
+name: Release
+
+# Runs only for a pushed version tag (vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-pre). Produces a DRAFT release with the
+# installers (signed when signing secrets exist), the updater manifest (when the updater key exists), SBOMs, policy
+# templates, winget manifests and SHA-256 checksums. Publishing the draft is a manual step; see docs/RELEASE.md.
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Tag matches the workspace version
+        id: v
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "(.*)"/\1/')
+          if [ "v$version" != "$TAG" ]; then echo "Tag $TAG does not match Cargo.toml version $version"; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT";; *) echo "prerelease=false" >> "$GITHUB_OUTPUT";; esac
+
+  installers:
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        target: [x86_64-pc-windows-msvc, aarch64-pc-windows-msvc]
+    env:
+      HAS_AZURE_SIGNING: ${{ secrets.AZURE_CLIENT_SECRET != '' }}
+      HAS_PFX_SIGNING: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Toolchain (rust-toolchain.toml)
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal --target ${{ matrix.target }}
+          if ($LASTEXITCODE -ne 0) { throw 'rustup failed' }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Signing setup (only with signing secrets)
+        if: env.HAS_AZURE_SIGNING == 'true' || env.HAS_PFX_SIGNING == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+        run: ./packaging/sign/Setup-Signing.ps1
+      - name: Build installers
+        shell: pwsh
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          # Updater: the private key signs the installers for latest.json; the public key is embedded in the app.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          PULSE_UPDATER_PUBKEY: ${{ vars.PULSE_UPDATER_PUBKEY }}
+        run: ./packaging/Build-Installers.ps1 -Target ${{ matrix.target }} -Out dist
+      - name: Install, upgrade from 0.2.1 and uninstall (x64)
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist -Filter '*-setup.exe' | Select-Object -First 1
+          $msi = Get-ChildItem dist -Filter '*.msi' | Select-Object -First 1
+          ./tests/installer/Test-Installers.ps1 -Setup $setup.FullName -Msi $msi.FullName -Out artifacts/installer-test -Seconds 30
+          if (-not $?) { throw 'Installer test failed' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installers-${{ matrix.target }}
+          path: dist/
+          retention-days: 30
+
+  sbom:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Toolchain (rust-toolchain.toml)
+        run: rustup toolchain install 1.97.0 --profile minimal
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: ./packaging/sbom.sh dist/sbom
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sbom
+          path: dist/sbom/
+          retention-days: 30
+
+  draft:
+    needs: [version, installers, sbom]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: downloads
+      - name: Assemble the release folder
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp downloads/installers-x86_64-pc-windows-msvc/* dist/
+          mv dist/pulse.exe dist/pulse-x64.exe
+          cp downloads/installers-aarch64-pc-windows-msvc/* dist/
+          mv dist/pulse.exe dist/pulse-arm64.exe
+          rm -f dist/SHA256SUMS.txt
+          (cd downloads/sbom && zip -q ../../dist/sbom-cyclonedx.zip *.json)
+          (cd packaging/policy && zip -qr ../../dist/pulse-policy-templates.zip Pulse.admx en-US)
+          python3 packaging/winget/render.py --dir dist --tag "$TAG" --repo "$REPO" --out winget
+          (cd winget && zip -q ../dist/winget-manifests.zip *.yaml)
+          if ls dist/*.sig >/dev/null 2>&1; then
+            python3 packaging/release/make_manifest.py --dir dist --tag "$TAG" --repo "$REPO"
+          else
+            echo "::warning::No updater signatures (TAURI_SIGNING_PRIVATE_KEY not set); latest.json not produced, so installed apps will not see this release."
+          fi
+          (cd dist && sha256sum $(ls | grep -v '^SHA256SUMS.txt$') > SHA256SUMS.txt)
+          ls -l dist
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          flags=(--draft --verify-tag --title "Pulse ${TAG#v}" --notes-file packaging/release/NOTES.md)
+          if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); fi
+          gh release create "$TAG" "${flags[@]}" --repo "${{ github.repository }}" dist/*
