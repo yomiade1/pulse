@@ -29,7 +29,9 @@ pub struct McpCase {
 
 impl Suite {
     pub fn new(root: impl Into<std::path::PathBuf>) -> Self {
-        Self { schemas: Schemas::new(root) }
+        Self {
+            schemas: Schemas::new(root),
+        }
     }
 
     pub fn open() -> Self {
@@ -41,20 +43,30 @@ impl Suite {
             .expect("operations directory")
             .flatten()
             .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
-            .map(|e| self.schemas.load(&format!("operations/{}", e.file_name().to_string_lossy()))["operation"].as_str().unwrap_or_default().to_owned())
+            .map(|e| {
+                self.schemas
+                    .load(&format!("operations/{}", e.file_name().to_string_lossy()))["operation"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned()
+            })
             .collect();
         names.sort();
         names
     }
 
     pub fn check_data(&self, operation: &str, data: &Value) -> Vec<String> {
-        self.schemas.validate(data, &format!("operations/{operation}.json"), "/data")
+        self.schemas
+            .validate(data, &format!("operations/{operation}.json"), "/data")
     }
 
     pub fn check_reply(&self, reply: &Value) -> Vec<String> {
         let mut errors = self.schemas.validate(reply, "envelope.schema.json", "");
         if errors.is_empty() && reply["Error"].is_null() {
-            errors.extend(self.check_data(reply["Operation"].as_str().unwrap_or_default(), &reply["Data"]));
+            errors.extend(self.check_data(
+                reply["Operation"].as_str().unwrap_or_default(),
+                &reply["Data"],
+            ));
         }
         errors
     }
@@ -67,16 +79,25 @@ impl Suite {
             .iter()
             .map(|c| {
                 let state = &c["state"];
-                let flag = |name: &str, fallback: bool| state.get(name).and_then(Value::as_bool).unwrap_or(fallback);
+                let flag = |name: &str, fallback: bool| {
+                    state.get(name).and_then(Value::as_bool).unwrap_or(fallback)
+                };
                 IpcCase {
                     name: c["name"].as_str().unwrap_or_default().into(),
                     integrations: flag("integrations", true),
                     snapshot: flag("snapshot", true),
                     detailed_access: flag("detailedAccess", false),
                     in_process_only: c.get("transport").is_some(),
-                    request: c["request"].as_str().unwrap_or_default().replace("{selfPid}", &self_pid.to_string()).replace("{selfCreated}", &self_created.to_string()),
+                    request: c["request"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .replace("{selfPid}", &self_pid.to_string())
+                        .replace("{selfCreated}", &self_created.to_string()),
                     expect: c["expect"].as_str().unwrap_or_default().into(),
-                    message_contains: c.get("messageContains").and_then(Value::as_str).map(str::to_owned),
+                    message_contains: c
+                        .get("messageContains")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
                 }
             })
             .collect()
@@ -91,10 +112,17 @@ impl Suite {
         let error = &reply["Error"];
         let actual = error.get("Code").and_then(Value::as_str).unwrap_or("ok");
         if actual != c.expect {
-            errors.push(format!("expected {}, got {actual}: {}", c.expect, &reply_line[..reply_line.len().min(300)]));
+            errors.push(format!(
+                "expected {}, got {actual}: {}",
+                c.expect,
+                &reply_line[..reply_line.len().min(300)]
+            ));
         }
         if let Some(text) = &c.message_contains
-            && !error.get("Message").and_then(Value::as_str).is_some_and(|m| m.contains(text.as_str()))
+            && !error
+                .get("Message")
+                .and_then(Value::as_str)
+                .is_some_and(|m| m.contains(text.as_str()))
         {
             errors.push(format!("error message does not contain '{text}'"));
         }
@@ -111,7 +139,11 @@ impl Suite {
             .map(|c| McpCase {
                 name: c["name"].as_str().unwrap_or_default().into(),
                 host: host.into(),
-                line: c.get("raw").and_then(Value::as_str).map(str::to_owned).unwrap_or_else(|| c["request"].to_string()),
+                line: c
+                    .get("raw")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| c["request"].to_string()),
                 expect: c["expect"].clone(),
             })
             .collect()
@@ -121,9 +153,13 @@ impl Suite {
     pub fn check_mcp(&self, c: &McpCase, reply: Option<&str>) -> Vec<String> {
         let x = &c.expect;
         if x.get("noReply").is_some() {
-            return reply.map(|r| vec![format!("expected no reply, got {r}")]).unwrap_or_default();
+            return reply
+                .map(|r| vec![format!("expected no reply, got {r}")])
+                .unwrap_or_default();
         }
-        let Some(reply) = reply else { return vec!["expected a reply, got none".into()] };
+        let Some(reply) = reply else {
+            return vec!["expected a reply, got none".into()];
+        };
         let r: Value = match serde_json::from_str(reply) {
             Ok(v) => v,
             Err(e) => return vec![format!("reply is not JSON: {e}")],
@@ -150,7 +186,9 @@ impl Suite {
             }
             return errors;
         }
-        let Some(result) = r.get("result") else { return vec![format!("expected a result, got {reply}")] };
+        let Some(result) = r.get("result") else {
+            return vec![format!("expected a result, got {reply}")];
+        };
         if let Some(file) = x.get("resultFile").and_then(Value::as_str)
             && result != &self.schemas.load(&format!("mcp/{file}"))
         {
@@ -168,7 +206,11 @@ impl Suite {
                     (None, _) => false,
                 };
                 if !ok {
-                    errors.push(format!("result.{dotted} is {}, expected {value}", node.map(|n| n.to_string()).unwrap_or_else(|| "missing".into())));
+                    errors.push(format!(
+                        "result.{dotted} is {}, expected {value}",
+                        node.map(|n| n.to_string())
+                            .unwrap_or_else(|| "missing".into())
+                    ));
                 }
             }
         }

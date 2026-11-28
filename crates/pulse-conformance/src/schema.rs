@@ -8,7 +8,26 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-const KEYWORDS: [&str; 18] = ["$schema", "$id", "$defs", "$ref", "$comment", "title", "description", "type", "enum", "const", "pattern", "minimum", "properties", "required", "additionalProperties", "items", "oneOf", "anyOf"];
+const KEYWORDS: [&str; 18] = [
+    "$schema",
+    "$id",
+    "$defs",
+    "$ref",
+    "$comment",
+    "title",
+    "description",
+    "type",
+    "enum",
+    "const",
+    "pattern",
+    "minimum",
+    "properties",
+    "required",
+    "additionalProperties",
+    "items",
+    "oneOf",
+    "anyOf",
+];
 
 pub struct Schemas {
     root: PathBuf,
@@ -17,7 +36,11 @@ pub struct Schemas {
 
 /// Finds `tests/contracts` above the current directory or the executable.
 pub fn find_root() -> PathBuf {
-    let starts = [std::env::current_dir().ok(), std::env::current_exe().ok(), Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")))];
+    let starts = [
+        std::env::current_dir().ok(),
+        std::env::current_exe().ok(),
+        Some(PathBuf::from(env!("CARGO_MANIFEST_DIR"))),
+    ];
     for start in starts.into_iter().flatten() {
         for dir in start.ancestors() {
             let candidate = dir.join("tests").join("contracts");
@@ -70,7 +93,10 @@ fn is(v: &Value, t: &str) -> bool {
 
 impl Schemas {
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into(), files: RefCell::new(HashMap::new()) }
+        Self {
+            root: root.into(),
+            files: RefCell::new(HashMap::new()),
+        }
     }
 
     pub fn root(&self) -> &Path {
@@ -82,8 +108,10 @@ impl Schemas {
         if let Some(v) = self.files.borrow().get(&relative) {
             return v.clone();
         }
-        let text = std::fs::read_to_string(self.root.join(&relative)).unwrap_or_else(|e| panic!("{relative}: {e}"));
-        let value: Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{relative}: {e}"));
+        let text = std::fs::read_to_string(self.root.join(&relative))
+            .unwrap_or_else(|e| panic!("{relative}: {e}"));
+        let value: Value =
+            serde_json::from_str(&text).unwrap_or_else(|e| panic!("{relative}: {e}"));
         self.files.borrow_mut().insert(relative, value.clone());
         value
     }
@@ -92,7 +120,10 @@ impl Schemas {
         let mut node = self.load(file);
         for part in pointer.split('/').filter(|p| !p.is_empty()) {
             let key = part.replace("~1", "/").replace("~0", "~");
-            node = node.get(&key).cloned().unwrap_or_else(|| panic!("{file}: no {pointer}"));
+            node = node
+                .get(&key)
+                .cloned()
+                .unwrap_or_else(|| panic!("{file}: no {pointer}"));
         }
         node
     }
@@ -109,15 +140,38 @@ impl Schemas {
         if s == &Value::Bool(true) {
             return;
         }
-        let Some(schema) = s.as_object() else { panic!("{file}: schema at {path} must be an object") };
+        let Some(schema) = s.as_object() else {
+            panic!("{file}: schema at {path} must be an object")
+        };
         for keyword in schema.keys() {
-            assert!(KEYWORDS.contains(&keyword.as_str()), "{file}: unsupported keyword '{keyword}' at {path}");
+            assert!(
+                KEYWORDS.contains(&keyword.as_str()),
+                "{file}: unsupported keyword '{keyword}' at {path}"
+            );
         }
         if let Some(reference) = schema.get("$ref").and_then(Value::as_str) {
             let (target_file, pointer) = match reference.split_once('#') {
                 Some(("", p)) => (file.to_owned(), p.to_owned()),
-                Some((f, p)) => (normalize(&format!("{}/{f}", Path::new(file).parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default())), p.to_owned()),
-                None => (normalize(&format!("{}/{reference}", Path::new(file).parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default())), String::new()),
+                Some((f, p)) => (
+                    normalize(&format!(
+                        "{}/{f}",
+                        Path::new(file)
+                            .parent()
+                            .map(|d| d.to_string_lossy().into_owned())
+                            .unwrap_or_default()
+                    )),
+                    p.to_owned(),
+                ),
+                None => (
+                    normalize(&format!(
+                        "{}/{reference}",
+                        Path::new(file)
+                            .parent()
+                            .map(|d| d.to_string_lossy().into_owned())
+                            .unwrap_or_default()
+                    )),
+                    String::new(),
+                ),
             };
             let target = self.resolve(&target_file, &pointer);
             self.check(v, &target, &target_file, path, errors);
@@ -129,7 +183,11 @@ impl Schemas {
                 _ => vec![],
             };
             if !allowed.iter().any(|a| is(v, a)) {
-                errors.push(format!("{path}: expected {}, got {}", allowed.join(" or "), describe(v)));
+                errors.push(format!(
+                    "{path}: expected {}, got {}",
+                    allowed.join(" or "),
+                    describe(v)
+                ));
                 return;
             }
         }
@@ -141,7 +199,11 @@ impl Schemas {
         if let Some(options) = schema.get("enum").and_then(Value::as_array)
             && !options.contains(v)
         {
-            errors.push(format!("{path}: {} is not one of {}", describe(v), Value::Array(options.clone())));
+            errors.push(format!(
+                "{path}: {} is not one of {}",
+                describe(v),
+                Value::Array(options.clone())
+            ));
         }
         if let (Some(p), Some(text)) = (schema.get("pattern").and_then(Value::as_str), v.as_str())
             && !Regex::new(p).expect("pattern").is_match(text)
@@ -164,7 +226,13 @@ impl Schemas {
             }
             for (name, member) in object {
                 if let Some(member_schema) = properties.and_then(|p| p.get(name)) {
-                    self.check(member, member_schema, file, &format!("{path}.{name}"), errors);
+                    self.check(
+                        member,
+                        member_schema,
+                        file,
+                        &format!("{path}.{name}"),
+                        errors,
+                    );
                 } else if let Some(extra) = schema.get("additionalProperties") {
                     if extra == &Value::Bool(false) {
                         errors.push(format!("{path}: unexpected property '{name}'"));
@@ -180,7 +248,9 @@ impl Schemas {
             }
         }
         for (keyword, exactly_one) in [("oneOf", true), ("anyOf", false)] {
-            let Some(branches) = schema.get(keyword).and_then(Value::as_array) else { continue };
+            let Some(branches) = schema.get(keyword).and_then(Value::as_array) else {
+                continue;
+            };
             let results: Vec<Vec<String>> = branches
                 .iter()
                 .map(|b| {
@@ -191,8 +261,14 @@ impl Schemas {
                 .collect();
             let matches = results.iter().filter(|r| r.is_empty()).count();
             if matches == 0 {
-                let closest = results.iter().min_by_key(|r| r.len()).map(|r| r.join("; ")).unwrap_or_default();
-                errors.push(format!("{path}: matches no {keyword} branch; closest: {closest}"));
+                let closest = results
+                    .iter()
+                    .min_by_key(|r| r.len())
+                    .map(|r| r.join("; "))
+                    .unwrap_or_default();
+                errors.push(format!(
+                    "{path}: matches no {keyword} branch; closest: {closest}"
+                ));
             } else if exactly_one && matches > 1 {
                 errors.push(format!("{path}: matches {matches} oneOf branches"));
             }

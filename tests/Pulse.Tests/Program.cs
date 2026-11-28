@@ -8,6 +8,24 @@ if (args is ["--wait-child"])
     return;
 }
 
+if (args is ["--serve-stdio"])
+{
+    // Parity mode for the Rust host comparison (crates/pulse-conformance, pulse-parity): an in-process host
+    // answers protocol request lines from stdin, one reply line each, until stdin closes. No pipe is created.
+    await using var parityHost = new MonitorHost();
+    parityHost.Start();
+    var endpoints = new IpcEndpoints(() => parityHost.Current, () => true) { DetailedAccess = () => false, Health = () => parityHost.Failure, Extra = parityHost.Query };
+    string? request;
+    while ((request = await Console.In.ReadLineAsync()) is not null)
+    {
+        var reply = await Ipc.Answer(request, endpoints, CancellationToken.None);
+        Console.Out.WriteLine(JsonSerializer.Serialize(reply));
+        Console.Out.Flush();
+    }
+
+    return;
+}
+
 try
 {
     if (args is ["--simulate-failure"])

@@ -310,6 +310,7 @@ dependencies = [
  "pulse-ipc",
  "regex",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]

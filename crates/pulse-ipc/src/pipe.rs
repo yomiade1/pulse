@@ -259,11 +259,16 @@ mod windows_pipe {
     /// Sends one request and returns the reply line. Connection takes at most 2 s and the whole call 5 s; the
     /// pipe must be owned by the current user (another account cannot impersonate the host).
     pub fn query(operation: &str, arguments: Option<&serde_json::Value>) -> Result<String, String> {
+        query_raw(&answer::request_line(operation, arguments))
+    }
+
+    /// Sends one raw request line (without its newline) and returns the reply line.
+    pub fn query_raw(request: &str) -> Result<String, String> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .map_err(|e| e.to_string())?;
-        let line = answer::request_line(operation, arguments) + "\n";
+        let line = format!("{request}\n");
         runtime.block_on(async move {
             tokio::time::timeout(Duration::from_secs(5), async move {
                 let name = pipe_name()?;
