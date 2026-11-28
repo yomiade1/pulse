@@ -1,5 +1,23 @@
 # Validation record
 
+## 0.3.0 desktop app (phase 3, 2026-11-28)
+
+Run by GitHub Actions in CI run [46197024572](https://github.com/yomiade1/pulse/actions/runs/46197024572) at commit `646cfc8` (all ten jobs passed); the final commit re-records screenshot baselines and is checked by the run listed in the delivery note. Also run on Linux during development: the Rust tests, clippy for `x86_64-pc-windows-gnu` (the Windows code was compiled there, not run), `cargo deny`, and the whole frontend suite.
+
+- `app-windows` (`windows-latest`, 4 logical processors, screen 1024×768): `tauri build --no-bundle` for x64, then `tests/app/Smoke-App.ps1` on a fresh data directory with integrations turned on in `settings.json`. The main window opened (placed at 958×701, inside the work area), the CLI `status` reached the engine over the pipe and two replies 5 s apart carried different snapshot IDs, health `ok`. A screenshot of the real window is in the `app-smoke` artifact and `docs/screenshots/app-windows-ci-overview.png`. After WM_CLOSE the window closed, all six WebView2 processes exited, Pulse stayed running and the engine kept sampling. `pulse-app.exe --quit` ended the running copy in 0.05 s with exit code 0; no `error.log` was written.
+
+  | Phase (60 s each) | CPU, share of the machine | pulse-app private memory | Including WebView2 processes |
+  |---|---|---|---|
+  | Window open (Overview) | 0.451% (1.094 CPU-s) | 12.1 MB (peak 12.3) | 125 MB (peak 130.1), 7 processes |
+  | Hidden to tray | 0.019% (0.047 CPU-s) | 12.1 MB (peak 12.1) | 12.1 MB, 1 process |
+
+  One sample on a shared runner, not a budget; the phase 2 targets (0.5%, 40 MB) are met while hidden.
+- `app-windows-arm64`: `tauri build` for `aarch64-pc-windows-msvc` and the CLI built; not run (no ARM64 runner).
+- `app-frontend` (Ubuntu): `npm audit` clean, `svelte-check` with warnings as errors, 91 unit tests (formatting, scales, table logic, colour contrast of every token pair in both themes), production build, and 111 Playwright tests against the recorded bridge served with the app's CSP: 42 screenshot comparisons (light, dark, forced colours × 100/150/200%, 400 px, five views, flyout), 45 axe audits with no serious or critical violations, 10 keyboard-only walkthroughs, 14 behaviour checks (in-place updates, paused ordering, absent hardware, chart alignment, no CSP violations, toasts, narrow and 200% layouts).
+- `rust-linux` and `rust-windows`: 132 Rust tests including 22 in `pulse-app` (placement, flyout toggle and position, settings validation, series, CSV, sign-in value, and the recording checked against the contract schemas). `rust-deny` passes with MPL-2.0 added for Tauri's HTML tooling. The C# jobs (`build-and-test`, `legacy-wpf-smoke`), the contract replay, parity and the host performance job still pass.
+
+Not verified: Narrator or NVDA (cannot run in CI); Windows high-contrast themes (only Chromium's forced-colors emulation); WebView2 at 150% or 200% scaling and multi-monitor placement on a real display; the tray flyout on a real taskbar (the click toggle and position are unit-tested, the flyout page is screenshot-tested, but no CI step clicks the tray icon); sign-in launch after an actual sign-in; the folder picker; audio, Bluetooth and Docker against real devices; any run in an ordinary non-elevated session or on ARM64. The screenshot baselines are Linux Chromium renders with the bundled fonts, not Windows renders.
+
 ## 0.3.0 Rust engine, CLI and MCP (phase 2, 2026-11-28)
 
 Run by GitHub Actions in CI run [46183090014](https://github.com/yomiade1/pulse/actions/runs/46183090014) at commit `d038e63` (all seven jobs passed). The Rust tests were also run on Linux during development; Win32 code was only compiled there (cross-check against MinGW), never run.
