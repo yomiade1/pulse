@@ -91,9 +91,22 @@ Not covered by automation: screen readers (Narrator, NVDA), real high-contrast t
 | U8 silent close to tray | One-time explanation on first close with Quit; Quit also in the tray menu and flyout. | Keyboard close-explanation test; smoke test hides to tray |
 | U9 flyout is a tool window | Borderless, sized to content, compact rows, no scroll bar. | Flyout screenshots (page only); real window shape seen only in Windows CI if captured |
 
+## 1.0 features (session 4)
+
+| Feature | In the app | Engine / contract | Tests |
+|---|---|---|---|
+| Configurable alerts | Settings › Alerts: CPU and memory thresholds and durations, free space for every volume with per-volume overrides, per-app CPU/memory rules, quiet period. Alerts become Windows notifications with an **Open** button (to the matching view) when an installer registered the app identity (`toast.rs`), otherwise in-app toasts; the Alerts switch gates both; **Needs attention** always lists current problems. | `settings::AlertRules` (optional, defaults are the 0.2.1 rules), `thresholds.rs`; `insights` texts follow the rules | `thresholds::tests`, `bridge::tests`, `features.spec.ts` (alert rules) |
+| History | Drag across a History chart to zoom (or **Zoom in/out**, **Earlier/Later**, **Reset** from the keyboard); the apps table follows the shown span; Enter on an app shows its hourly CPU. | Schema 4: minute and hour roll-ups, raw readings kept 24 h; `history_range`, `app_history` (app-only) | `history::tests` (incl. the real schema 3 fixture), `history.test.ts`, `features.spec.ts` |
+| Port safety | Firewall column, exposure counted from the firewall verdict (Overview and Ports), selected-port actions: **Copy address**, **Open http://localhost:<port>** (TCP), **Inspect process**. | `firewall.rs` + `INetFwPolicy2` read without elevation; `ports` rows gain optional `Firewall` | `firewall::tests`, `ports.test.ts`, `features.spec.ts` |
+| Process tree | Apps & processes › **Tree**; inspector **End process tree…** (root's name typed, members listed; any protected member refuses the whole tree and is named). | `tree.rs`, `Engine::{process_tree, assess_tree, execute_tree}`; desktop only (docs/KILL-GUARD.md rules 10–12) | `tree::tests`, `tree.test.ts`, `features.spec.ts` |
+| Projects by working folder | Settings › Projects › **Also match by working folder** (opt-in, managed by command-line policy). | `projects::read_with`: working folder (PEB), executable, arguments, then verified parent; logged per pass | `projects::tests` |
+| Agents and containers | AI agents: Running / Idle / Not running chips. Containers: CPU, memory, Compose project/service and a Compose summary. | `agents::classify`; `containers.rs`; `containers` rows gain optional fields | `agents::state_tests`, `containers::tests`, `features.spec.ts` |
+| CLI | — | Terminal tables, JSON when piped or `--json`; `pulse completion powershell` | `human::tests`, `completion::tests`, Windows CI TabExpansion2 check |
+| Updates, policy, support | Settings › Updates (channel, check, install); controls fixed by policy show **Managed by your organization**; About & health lists managed settings and saves a diagnostics zip. | `updates.rs`, `policy.rs`, `diagnostics.rs`; see docs/RELEASE.md | unit tests; `features.spec.ts` |
+| Polish | Space before units in tiles ("28.1 GB free"); in windows up to 820 px tall the rail is compact and Settings/About are pinned below the scrolling groups. | — | `features.spec.ts` (958×701 rail screenshot, tile text) |
+
 ## Deferred
 
-- Windows notifications for alerts. Toasts need an app identity registered by an installer (session 4); until then alerts appear as in-app toasts and, while the condition lasts, in **Needs attention**; an alert raised while the window is closed is shown when it next opens.
-- Installer, signing, auto-update, Start menu shortcut (session 4).
-- History zoom and per-app history charts; per-process GPU and network; process tree (feature phase).
+- Per-process GPU and network use; suspend/resume and priority actions.
+- A toast clicked after Pulse has quit does not start Pulse (no COM activator is registered); Pulse normally keeps running in the tray.
 - Screen-reader passes with Narrator and NVDA (manual; not possible in CI).

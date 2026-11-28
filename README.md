@@ -2,9 +2,13 @@
 
 A Windows system monitor for developers: CPU, memory, GPU, storage, network, ports, projects, containers and coding-agent sessions, with a local CLI and MCP server. Original implementation; no Mac binaries, branding, screenshots, licensing or update services are bundled. Target: Windows 11 x64 (ARM64 builds, not yet run on ARM64 hardware).
 
-The current app is **0.3.0**: a Tauri 2 desktop app (`crates/pulse-app`) with the Rust engine running in-process (`crates/pulse-engine`), and the Rust `pulse` CLI. See [docs/APP.md](docs/APP.md) for the app's architecture and [docs/RUST-ENGINE.md](docs/RUST-ENGINE.md) for the engine. The C#/WPF 0.2.1 sources are still in `src/` and still built and tested in CI, but they are no longer released; they will be removed.
+The current app is **1.0.0-rc.1**: a Tauri 2 desktop app (`crates/pulse-app`) with the Rust engine running in-process (`crates/pulse-engine`), and the Rust `pulse` CLI. See [docs/APP.md](docs/APP.md) for the app's architecture and [docs/RUST-ENGINE.md](docs/RUST-ENGINE.md) for the engine. The C#/WPF 0.2.1 sources are still in `src/` and still built and tested in CI, but they are no longer released; they will be removed.
 
-## Run
+## Install
+
+Release builds come as a per-user setup (`Pulse_<version>_x64-setup.exe`, no administrator rights) and a per-machine MSI (silent: `msiexec /i Pulse_<msi-version>_x64_en-US.msi /qn ALLUSERS=1`); both include the `pulse` CLI and a Start menu shortcut. Installing over Pulse 0.2.1 keeps settings and history and removes the old copy on first start. Updates come from GitHub Releases (Settings › Updates; Stable or Beta; nothing installs without a click). Organisations can manage Pulse with Group Policy (`packaging/policy`). CI builds unsigned installers until a signing certificate is configured. Details: [docs/RELEASE.md](docs/RELEASE.md).
+
+## Run from source
 
 Build once (needs Node.js 22, the Rust toolchain from `rust-toolchain.toml`, and the WebView2 runtime, which Windows 11 includes):
 
@@ -13,7 +17,7 @@ cd crates\pulse-app\ui; npm ci; npm run build; cd ..\..\..
 cargo build --release -p pulse-app -p pulse-cli
 ```
 
-Then double-click **Start-Pulse.cmd**, or run `target\release\pulse-app.exe`. CI also publishes an unsigned build as the `Pulse-Windows-x64` and `Pulse-Windows-arm64` artifacts. There is no installer, signing or auto-update yet (planned for the next phase).
+Then double-click **Start-Pulse.cmd**, or run `target\release\pulse-app.exe`. CI publishes unsigned installers as the `Pulse-Windows-x64` and `Pulse-Windows-arm64` artifacts; `packaging\Build-Installers.ps1` builds them locally.
 
 - **Window and tray.** Closing the window keeps Pulse monitoring in the notification area; the first time, Pulse says so and offers Quit. Left-click the tray icon for a quick view next to the clock (click again or press Escape to close it); right-click for Open and Quit. While the window is closed its web view is destroyed, so only the engine stays in memory.
 - **One copy.** Starting Pulse again brings the running window forward. `pulse-app.exe --background` starts in the tray (used by **Start Pulse when I sign in**, which writes the per-user `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` value `PulseWindows`); `pulse-app.exe --quit` asks the running copy to quit. Pulse will not start its engine while `pulse-host` or the 0.2.1 desktop is running for the same user, and explains this in the window.
@@ -24,7 +28,7 @@ Recovery: if `settings.json` cannot be read, Pulse restores `settings.json.bak`,
 
 ## CLI and MCP
 
-First enable local integrations in Settings. The local pipe exists only while integrations are enabled; with them off, the CLI exits with code 3 ("Cannot query Pulse") and MCP tools return an error result. Use `target\release\pulse.exe help` for commands. JSON is canonical and includes protocol version, data or a tagged error. `status` is a compact summary (metrics, counts, five busiest apps, `stale` flag and collector `health`); `snapshot` returns the full collector record. `top`, `processes` and `ports` accept `--limit` and `--filter` and support CSV (fields are quoted and spreadsheet formula prefixes neutralized); `history` accepts `--hours` (1–720). `--watch` refreshes until Ctrl+C. Responses disclose total and omitted rows. Example:
+First enable local integrations in Settings. The local pipe exists only while integrations are enabled; with them off, the CLI exits with code 3 ("Cannot query Pulse") and MCP tools return an error result. Use `target\release\pulse.exe help` for commands. On a terminal the CLI prints aligned tables; piped or redirected output, and `--json`, is the reply line exactly as the host sent it. `pulse completion powershell | Out-String | Invoke-Expression` (for example in `$PROFILE`) adds tab completion. JSON is canonical and includes protocol version, data or a tagged error. `status` is a compact summary (metrics, counts, five busiest apps, `stale` flag and collector `health`); `snapshot` returns the full collector record. `top`, `processes` and `ports` accept `--limit` and `--filter` and support CSV (fields are quoted and spreadsheet formula prefixes neutralized); `history` accepts `--hours` (1–720). `--watch` refreshes until Ctrl+C. Responses disclose total and omitted rows. Example:
 
 ```powershell
 .\target\release\pulse.exe top --limit 10 --csv
