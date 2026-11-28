@@ -11,6 +11,8 @@ pub struct Invocation {
     pub arguments: Map<String, Value>,
     pub watch: bool,
     pub csv: bool,
+    /// `--json`: the reply line exactly as the host sent it, also on a terminal.
+    pub json: bool,
 }
 
 fn valid_options(spec: &OperationSpec) -> String {
@@ -50,6 +52,7 @@ pub fn parse(spec: &OperationSpec, args: &[String]) -> Result<Invocation, String
             match name {
                 "watch" => out.watch = true,
                 "csv" => out.csv = true,
+                "json" => out.json = true,
                 _ => {}
             }
             continue;
@@ -138,9 +141,11 @@ mod tests {
             Invocation {
                 arguments: [("limit".to_owned(), Value::from(7))].into_iter().collect(),
                 watch: true,
-                csv: true
+                csv: true,
+                json: false
             }
         );
+        assert!(p("top", &["--json"]).unwrap().json);
     }
 
     #[test]

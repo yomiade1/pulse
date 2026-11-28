@@ -126,6 +126,19 @@ jobs:
           $bin = 'target/x86_64-pc-windows-msvc/release'
           & "$bin/pulse-contracts.exe" --host "$bin/pulse-host.exe" --cli "$bin/pulse.exe"
           if ($LASTEXITCODE -ne 0) { throw 'Contract replay failed' }
+      - name: CLI output modes and PowerShell completion
+        shell: pwsh
+        run: |
+          $cli = 'target/x86_64-pc-windows-msvc/release/pulse.exe'
+          Invoke-Expression (& $cli completion powershell | Out-String)
+          $r = TabExpansion2 -inputScript 'pulse por' -cursorColumn 9
+          if ($r.CompletionMatches.CompletionText -notcontains 'ports') { throw "completion of commands failed: $($r.CompletionMatches.CompletionText -join ', ')" }
+          $r = TabExpansion2 -inputScript 'pulse ports --li' -cursorColumn 16
+          if ($r.CompletionMatches.CompletionText -notcontains '--limit') { throw "completion of options failed: $($r.CompletionMatches.CompletionText -join ', ')" }
+          # Redirected output stays the JSON line (here an unreachable host: exit 3, nothing on stdout).
+          $out = & $cli version --json
+          if ($out -notlike 'Pulse Windows *; IPC v2') { throw "version output changed: $out" }
+          'PowerShell completion completes commands and options.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
       - name: Binary sizes
         shell: pwsh
         run: |
