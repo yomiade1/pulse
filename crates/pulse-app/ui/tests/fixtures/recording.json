@@ -1593,7 +1593,11 @@
      "Created": "639314440764600000",
      "Process": "node.exe",
      "Binding": "wildcard",
-     "IdentityStatus": "verified"
+     "IdentityStatus": "verified",
+     "Firewall": {
+      "State": "allowed",
+      "Rule": "Node.js JavaScript Runtime"
+     }
     },
     {
      "Protocol": "TCP listen",
@@ -1603,7 +1607,11 @@
      "Created": "639314440764600000",
      "Process": "node.exe",
      "Binding": "loopback",
-     "IdentityStatus": "verified"
+     "IdentityStatus": "verified",
+     "Firewall": {
+      "State": "local",
+      "Rule": null
+     }
     },
     {
      "Protocol": "TCP listen",
@@ -1613,7 +1621,11 @@
      "Created": "639313458962930000",
      "Process": "postgres.exe",
      "Binding": "loopback",
-     "IdentityStatus": "verified"
+     "IdentityStatus": "verified",
+     "Firewall": {
+      "State": "local",
+      "Rule": null
+     }
     },
     {
      "Protocol": "TCP listen",
@@ -1623,7 +1635,11 @@
      "Created": "639313458962930000",
      "Process": "postgres.exe",
      "Binding": "loopback",
-     "IdentityStatus": "verified"
+     "IdentityStatus": "verified",
+     "Firewall": {
+      "State": "local",
+      "Rule": null
+     }
     },
     {
      "Protocol": "TCP listen",
@@ -1633,7 +1649,11 @@
      "Created": "639314171549450000",
      "Process": "python.exe",
      "Binding": "loopback",
-     "IdentityStatus": "verified"
+     "IdentityStatus": "verified",
+     "Firewall": {
+      "State": "local",
+      "Rule": null
+     }
     },
     {
      "Protocol": "TCP listen",
@@ -1643,7 +1663,11 @@
      "Created": "639314096341350000",
      "Process": "build-cache.exe",
      "Binding": "wildcard",
-     "IdentityStatus": "verified"
+     "IdentityStatus": "verified",
+     "Firewall": {
+      "State": "blocked by default",
+      "Rule": null
+     }
     },
     {
      "Protocol": "TCP listen",
@@ -1653,7 +1677,11 @@
      "Created": "639314042034670000",
      "Process": "Docker Desktop.exe",
      "Binding": "loopback",
-     "IdentityStatus": "verified"
+     "IdentityStatus": "verified",
+     "Firewall": {
+      "State": "local",
+      "Rule": null
+     }
     },
     {
      "Protocol": "UDP bind",
@@ -1663,7 +1691,11 @@
      "Created": "639313962022960000",
      "Process": "chrome.exe",
      "Binding": "wildcard",
-     "IdentityStatus": "verified"
+     "IdentityStatus": "verified",
+     "Firewall": {
+      "State": "allowed",
+      "Rule": "Google Chrome (mDNS-In)"
+     }
     },
     {
      "Protocol": "TCP listen",
@@ -1673,7 +1705,11 @@
      "Created": "639313837194130000",
      "Process": "slack.exe",
      "Binding": "interface",
-     "IdentityStatus": "verified"
+     "IdentityStatus": "verified",
+     "Firewall": {
+      "State": "blocked",
+      "Rule": "Block Slack inbound"
+     }
     },
     {
      "Protocol": "TCP listen",
@@ -1683,7 +1719,11 @@
      "Created": null,
      "Process": "System",
      "Binding": "wildcard",
-     "IdentityStatus": "creation time unavailable"
+     "IdentityStatus": "creation time unavailable",
+     "Firewall": {
+      "State": "allowed",
+      "Rule": "File and Printer Sharing (SMB-In)"
+     }
     }
    ],
    "Issues": []

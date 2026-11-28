@@ -75,6 +75,41 @@
                 },
                 "IdentityStatus": {
                   "type": "string"
+                },
+                "Firewall": {
+                  "description": "Whether Windows Firewall lets the network reach this port (added in 1.0). Optional: older hosts omit it; null when the firewall could not be read.",
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "State": {
+                          "enum": [
+                            "local",
+                            "allowed",
+                            "blocked",
+                            "allowed by default",
+                            "blocked by default",
+                            "off",
+                            "unknown"
+                          ]
+                        },
+                        "Rule": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "State",
+                        "Rule"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
                 }
               },
               "required": [

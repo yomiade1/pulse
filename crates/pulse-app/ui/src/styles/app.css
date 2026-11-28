@@ -325,3 +325,5 @@ ul.reasons { margin: 4px 0 0; padding-left: 18px; }
 .rules .app-add { flex-wrap: wrap; }
 .rules .app-add input:not([type="number"]) { flex: 1 1 18ch; }
 .rules .vol-rules .row, .rules .app-rule { gap: 10px; }
+.port-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); background: var(--surface2); }
+.port-actions .grow { flex: 1 1 24ch; min-width: 0; }

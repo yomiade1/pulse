@@ -128,9 +128,18 @@ const series = Array.from({ length: 60 }, (_, i) => {
   };
 });
 
+const FW = {
+  loopback: { State: 'local', Rule: null },
+  3000: { State: 'allowed', Rule: 'Node.js JavaScript Runtime' },
+  8787: { State: 'blocked by default', Rule: null },
+  5353: { State: 'allowed', Rule: 'Google Chrome (mDNS-In)' },
+  49664: { State: 'blocked', Rule: 'Block Slack inbound' },
+  445: { State: 'allowed', Rule: 'File and Printer Sharing (SMB-In)' },
+};
 const port = (Port, Protocol, Address, Binding, name) => {
   const p = byName(name);
-  return { Protocol, Address, Port, Pid: p.pid, Created: p.created, Process: name, Binding, IdentityStatus: 'verified' };
+  const Firewall = Binding === 'loopback' ? FW.loopback : FW[Port] ?? { State: 'unknown', Rule: null };
+  return { Protocol, Address, Port, Pid: p.pid, Created: p.created, Process: name, Binding, IdentityStatus: 'verified', Firewall };
 };
 const ports = {
   At: iso(T0),
@@ -144,7 +153,7 @@ const ports = {
     port(2375, 'TCP listen', '127.0.0.1', 'loopback', 'Docker Desktop.exe'),
     port(5353, 'UDP bind', '0.0.0.0', 'wildcard', 'chrome.exe'),
     port(49664, 'TCP listen', '192.168.1.24', 'interface', 'slack.exe'),
-    { Protocol: 'TCP listen', Address: '0.0.0.0', Port: 445, Pid: 4, Created: null, Process: 'System', Binding: 'wildcard', IdentityStatus: 'creation time unavailable' },
+    { Protocol: 'TCP listen', Address: '0.0.0.0', Port: 445, Pid: 4, Created: null, Process: 'System', Binding: 'wildcard', IdentityStatus: 'creation time unavailable', Firewall: FW[445] },
   ],
   Issues: [],
 };

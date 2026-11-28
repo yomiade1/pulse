@@ -193,6 +193,7 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   pick_project_folder: () => 'C:\\src\\docs-site',
   reveal_path: () => null,
   open_data_folder: () => null,
+  open_local_port: (a) => { if (!(Number(a.port) >= 1 && Number(a.port) <= 65535)) throw 'That port cannot be opened.'; return null; },
   open_main: () => null,
   flyout_ready: () => null,
   hide_flyout: () => null,

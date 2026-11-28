@@ -147,6 +147,28 @@ pub struct PortRow {
     pub process: Option<String>,
     pub binding: String,
     pub identity_status: String,
+    /// Whether Windows Firewall lets the network reach this port (1.0); `null` when it could not be read.
+    #[serde(default)]
+    pub firewall: Option<FirewallState>,
+}
+
+/// The firewall verdict for one port; see `firewall.rs`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct FirewallState {
+    /// `local`, `allowed`, `blocked`, `allowed by default`, `blocked by default`, `off` or `unknown`.
+    pub state: String,
+    /// The rule that decided, when one did.
+    pub rule: Option<String>,
+}
+
+impl FirewallState {
+    pub fn new(state: &str, rule: Option<String>) -> Self {
+        Self {
+            state: state.to_owned(),
+            rule,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

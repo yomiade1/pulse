@@ -424,6 +424,13 @@ pub fn history_csv(report: &HistoryReport) -> String {
     out
 }
 
+/// The local web address for a listening port, when the number is a valid port.
+pub fn local_url(port: i64) -> Option<String> {
+    (1..=65535)
+        .contains(&port)
+        .then(|| format!("http://localhost:{port}/"))
+}
+
 /// A file name for an export that does not overwrite an earlier one.
 pub fn export_name(hours: i32, now: Timestamp) -> String {
     format!("pulse-history-{}h-{}.csv", hours, now.compact_stamp())
@@ -537,6 +544,13 @@ mod tests {
                 "{path}"
             );
         }
+    }
+
+    #[test]
+    fn local_urls_only_for_valid_ports() {
+        assert_eq!(local_url(3000).as_deref(), Some("http://localhost:3000/"));
+        assert_eq!(local_url(0), None);
+        assert_eq!(local_url(70000), None);
     }
 
     #[test]

@@ -91,6 +91,10 @@ mod fallback {
         None
     }
 
+    pub fn read_firewall() -> Result<crate::firewall::Facts, String> {
+        Err(UNSUPPORTED.into())
+    }
+
     pub fn current_user_sid() -> Option<String> {
         None
     }

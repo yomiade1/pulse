@@ -89,6 +89,13 @@ export interface PortRow {
   Process: string | null;
   Binding: string;
   IdentityStatus: string;
+  /** Added in 1.0; absent from older hosts, null when the firewall could not be read. */
+  Firewall?: FirewallState | null;
+}
+
+export interface FirewallState {
+  State: 'local' | 'allowed' | 'blocked' | 'allowed by default' | 'blocked by default' | 'off' | 'unknown' | string;
+  Rule: string | null;
 }
 
 export interface PortInventory {

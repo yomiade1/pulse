@@ -423,6 +423,7 @@ fn host_provided_operations_match_their_fixtures_with_data() {
                 process: Some("app".into()),
                 binding: "loopback".into(),
                 identity_status: "matched across query window".into(),
+                firewall: None,
             },
             PortRow {
                 protocol: "UDP bind".into(),
@@ -433,6 +434,7 @@ fn host_provided_operations_match_their_fixtures_with_data() {
                 process: None,
                 binding: "wildcard".into(),
                 identity_status: "unresolved".into(),
+                firewall: None,
             },
         ],
         issues: vec!["fixture".into()],

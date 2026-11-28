@@ -68,6 +68,7 @@ export const api = {
   pickProjectFolder: () => call<string | null>('pick_project_folder'),
   revealPath: (path: string) => call<void>('reveal_path', { path }),
   openDataFolder: () => call<void>('open_data_folder'),
+  openLocalPort: (port: number) => call<void>('open_local_port', { port }),
   openMain: (view: string | null) => call<void>('open_main', { view }),
   flyoutReady: (height: number) => call<void>('flyout_ready', { height }),
   hideFlyout: () => call<void>('hide_flyout'),

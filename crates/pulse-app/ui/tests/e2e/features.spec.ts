@@ -165,3 +165,35 @@ test.describe('alert rules', () => {
     await expect(page.getByRole('alert').filter({ hasText: 'between 1 and 100' })).toBeVisible();
   });
 });
+
+test.describe('port safety', () => {
+  test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
+
+  test('firewall verdicts and row actions', async ({ page }) => {
+    await open(page, 'ports');
+    const table = page.getByRole('table', { name: 'Listening ports' });
+    const row = table.locator('tbody tr').filter({ hasText: '3000' }).first();
+    await expect(row).toContainText('Allowed');
+    await expect(table.locator('tbody tr').filter({ hasText: '49664' })).toContainText('Blocked');
+    await row.focus();
+    await page.keyboard.press('Enter');
+    const actions = page.getByRole('region', { name: 'Port 3000 actions' });
+    await expect(actions).toContainText('“Node.js JavaScript Runtime”');
+    await actions.getByRole('button', { name: 'Copy address' }).click();
+    await expect(page.getByText('Copied localhost:3000.')).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('localhost:3000');
+    await actions.getByRole('button', { name: 'Open http://localhost:3000' }).click();
+    expect((await calls(page, 'open_local_port')).map((c) => c.args)).toEqual([{ port: 3000 }]);
+    await audit(page, 'port actions');
+    await actions.getByRole('button', { name: 'Inspect process' }).click();
+    await expect(page.getByRole('complementary')).toContainText('node.exe');
+  });
+
+  test('UDP ports offer no browser action', async ({ page }) => {
+    await open(page, 'ports');
+    await page.getByRole('table', { name: 'Listening ports' }).locator('tbody tr').filter({ hasText: '5353' }).click();
+    const actions = page.getByRole('region', { name: 'Port 5353 actions' });
+    await expect(actions.getByRole('button', { name: 'Copy address' })).toBeVisible();
+    await expect(actions.getByRole('button', { name: /Open http/ })).toHaveCount(0);
+  });
+});

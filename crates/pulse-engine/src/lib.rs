@@ -11,6 +11,7 @@ pub mod accounting;
 pub mod agents;
 pub mod csv;
 pub mod engine;
+pub mod firewall;
 pub mod guard;
 pub mod history;
 pub mod model;

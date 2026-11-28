@@ -814,19 +814,60 @@ fn history_failed(
 
 /// Port inventory off the sampling thread (B10), every five sample intervals, starting with the first snapshot.
 fn ports_loop(s: &Shared) {
+    // Firewall rules change rarely and take a few hundred COM calls to read: refreshed about once a minute.
+    let mut firewall: Option<crate::firewall::Facts> = None;
+    let mut firewall_read: Option<Instant> = None;
     while !s.stopping() {
         let Some(snapshot) = read(&s.current) else {
             s.sleep(Duration::from_millis(250), false);
             continue;
         };
         match platform::read_ports(&snapshot.processes) {
-            Ok(inventory) => {
+            Ok(mut inventory) => {
+                if firewall_read.is_none_or(|t| t.elapsed() >= Duration::from_secs(60)) {
+                    firewall_read = Some(Instant::now());
+                    match platform::read_firewall() {
+                        Ok(f) => {
+                            firewall = Some(f);
+                            s.recovered("firewall");
+                        }
+                        Err(e) => {
+                            firewall = None;
+                            if cfg!(windows) {
+                                s.report(
+                                    "firewall",
+                                    format!("Windows Firewall rules could not be read: {e}"),
+                                );
+                            }
+                        }
+                    }
+                }
+                annotate_firewall(&mut inventory, &snapshot, firewall.as_ref());
                 write(&s.ports, Some(Arc::new(inventory)));
                 s.recovered("ports");
             }
             Err(e) => s.report("ports", format!("Port inventory failed: {e}")),
         }
         s.sleep(interval(s) * 5, false);
+    }
+}
+
+/// Adds the firewall verdict to every row, using the owning process's executable path.
+fn annotate_firewall(
+    inventory: &mut PortInventory,
+    snapshot: &Snapshot,
+    facts: Option<&crate::firewall::Facts>,
+) {
+    let Some(facts) = facts else { return };
+    for row in &mut inventory.rows {
+        let path = row.created.and_then(|c| {
+            snapshot
+                .processes
+                .iter()
+                .find(|p| p.pid == row.pid && p.created == c)
+                .and_then(|p| p.path.clone())
+        });
+        row.firewall = Some(crate::firewall::evaluate(row, path.as_deref(), facts));
     }
 }
 

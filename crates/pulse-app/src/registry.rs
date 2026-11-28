@@ -207,3 +207,30 @@ pub fn pick_folder(owner: Option<isize>, title: &str) -> Result<Option<String>, 
         result.map_err(|e| e.message())
     }
 }
+
+/// Opens an http(s) address with the default browser.
+pub fn open_url(url: &str) -> Result<(), String> {
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err("Only web addresses can be opened.".into());
+    }
+    let (verb, target) = (wide("open"), wide(url));
+    // SAFETY: NUL-terminated strings that outlive the call.
+    let r = unsafe {
+        ShellExecuteW(
+            None,
+            PCWSTR(verb.as_ptr()),
+            PCWSTR(target.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    // ShellExecute reports success with a value greater than 32.
+    if r.0 as isize > 32 {
+        Ok(())
+    } else {
+        Err("Windows could not open the browser.".into())
+    }
+}

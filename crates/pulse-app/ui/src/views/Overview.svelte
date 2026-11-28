@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { exposure } from '../lib/ports';
   import DataTable from '../components/DataTable.svelte';
   import Icon from '../components/Icon.svelte';
   import Meter from '../components/Meter.svelte';
@@ -23,7 +24,8 @@
   const memTotal = $derived(s?.MemoryTotal.Value ?? null);
   const memPct = $derived(s?.MemoryUsed.Value != null && memTotal ? (s.MemoryUsed.Value / memTotal) * 100 : null);
   const top = $derived((s?.Apps ?? []).toSorted((a, b) => (b.Cpu ?? -1) - (a.Cpu ?? -1)).slice(0, 7));
-  const exposed = $derived((app.ports?.Rows ?? []).filter((r) => r.Binding !== 'loopback'));
+  const exposed = $derived((app.ports?.Rows ?? []).filter((r) => exposure(r).open));
+  const firewallKnown = $derived((app.ports?.Rows ?? []).some((r) => r.Firewall && r.Firewall.State !== 'unknown'));
   const exposedNames = $derived([...new Set(exposed.map((r) => `${r.Process ?? `PID ${r.Pid}`} :${r.Port}`))].slice(0, 3));
   const attention = $derived(app.insights.length > 0 || exposed.length > 0 || !!app.health);
 </script>
@@ -61,7 +63,7 @@
       {#if exposed.length}
         <div class="insight">
           <span class="chip warn"><Icon name="warn" />Exposed</span>
-          <p><b>{exposed.length === 1 ? '1 port accepts' : `${exposed.length} ports accept`} connections from your network.</b>
+          <p><b>{exposed.length === 1 ? '1 port accepts' : `${exposed.length} ports accept`} connections from your network{firewallKnown ? ' (Windows Firewall lets them through)' : ''}.</b>
             <span class="muted">{exposedNames.join(', ')}{exposed.length > 3 ? ' and others' : ''}.</span>
             <button type="button" class="btn ghost small" onclick={() => router.go('ports')}>Review ports</button></p>
         </div>

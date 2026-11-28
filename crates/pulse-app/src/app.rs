@@ -151,6 +151,7 @@ pub fn run(launch: Launch) {
             diagnostics_bundle,
             history_range,
             app_history,
+            open_local_port,
         ])
         .on_window_event(window_event)
         .setup(move |app| {
@@ -1274,4 +1275,14 @@ async fn diagnostics_bundle(app: AppHandle, core: Shared<'_>) -> Result<String, 
         Ok(path.display().to_string())
     })
     .await
+}
+
+/// Opens `http://localhost:<port>/` in the default browser. Only a port number crosses the bridge, so the page can
+/// never open an arbitrary address.
+#[tauri::command]
+async fn open_local_port(port: i64) -> Result<(), String> {
+    let Some(url) = bridge::local_url(port) else {
+        return Err("That port cannot be opened.".into());
+    };
+    blocking(move || registry::open_url(&url)).await
 }

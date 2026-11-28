@@ -172,6 +172,7 @@ pub fn read_ports(processes: &[ProcessRow]) -> Result<PortInventory, String> {
                     "unresolved"
                 }
                 .into(),
+                firewall: None,
             }
         })
         .collect();
