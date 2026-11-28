@@ -21,6 +21,124 @@ pub struct Settings {
     /// Redact obvious secrets in command lines returned to integrations (S3). Added in 0.3.0; an older
     /// desktop that rewrites the file drops it, which restores the default (on).
     pub redact_command_lines: bool,
+    /// Match processes to project folders by their current working directory (read from the process, so it is
+    /// in the same permission tier as command lines and each scan is logged). Added in 1.0.0.
+    pub project_working_directories: bool,
+    /// Check GitHub Releases for updates (the app only; installs need a click). Added in 1.0.0.
+    pub updates_enabled: bool,
+    /// `stable` or `beta`. Added in 1.0.0.
+    pub update_channel: String,
+    /// Thresholds, durations, per-app rules and cooldown. Added in 1.0.0; absent means the 0.2.1 rules.
+    pub alert_rules: AlertRules,
+}
+
+/// One machine-wide rule: raise an alert when the reading stays over (or, for free space, under) `threshold`
+/// for `seconds` of observed time.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct ThresholdRule {
+    pub enabled: bool,
+    pub threshold: f64,
+    pub seconds: f64,
+}
+
+impl Default for ThresholdRule {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            threshold: 0.0,
+            seconds: 120.0,
+        }
+    }
+}
+
+/// A rule for one fixed volume, by root (`D:\`). Free space is in GB (2^30 bytes).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct VolumeRule {
+    pub root: String,
+    pub enabled: bool,
+    pub free_gb: f64,
+}
+
+impl Default for VolumeRule {
+    fn default() -> Self {
+        Self {
+            root: String::new(),
+            enabled: true,
+            free_gb: 10.0,
+        }
+    }
+}
+
+/// A rule for one app, matched by executable name (`node.exe`, case-insensitive) across all its processes.
+/// Either limit may be absent.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct AppRule {
+    pub name: String,
+    pub enabled: bool,
+    /// Share of the whole machine, as the Apps table shows it.
+    pub cpu_percent: Option<f64>,
+    pub memory_mb: Option<f64>,
+    pub seconds: f64,
+}
+
+impl Default for AppRule {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            enabled: true,
+            cpu_percent: None,
+            memory_mb: None,
+            seconds: 120.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct AlertRules {
+    /// Machine CPU percent.
+    pub cpu: ThresholdRule,
+    /// Physical memory in use, percent.
+    pub memory: ThresholdRule,
+    /// Every fixed volume without its own rule (free GB; duration is not used for free space).
+    pub volumes: VolumeRule,
+    /// Per-volume overrides.
+    pub volume_overrides: Vec<VolumeRule>,
+    pub apps: Vec<AppRule>,
+    /// Minimum time between two alerts of the same kind.
+    pub cooldown_minutes: f64,
+}
+
+impl Default for AlertRules {
+    fn default() -> Self {
+        Self {
+            cpu: ThresholdRule {
+                threshold: 85.0,
+                ..ThresholdRule::default()
+            },
+            memory: ThresholdRule {
+                threshold: 90.0,
+                ..ThresholdRule::default()
+            },
+            volumes: VolumeRule::default(),
+            volume_overrides: Vec::new(),
+            apps: Vec::new(),
+            cooldown_minutes: 30.0,
+        }
+    }
+}
+
+impl AlertRules {
+    /// The rule for a volume root: its override, else the default.
+    pub fn volume(&self, root: &str) -> &VolumeRule {
+        self.volume_overrides
+            .iter()
+            .find(|v| v.root.eq_ignore_ascii_case(root))
+            .unwrap_or(&self.volumes)
+    }
 }
 
 impl Default for Settings {
@@ -37,6 +155,10 @@ impl Default for Settings {
             project_arguments: false,
             alerts: false,
             redact_command_lines: true,
+            project_working_directories: false,
+            updates_enabled: true,
+            update_channel: "stable".into(),
+            alert_rules: AlertRules::default(),
         }
     }
 }
@@ -203,6 +325,43 @@ mod tests {
         std::fs::write(store.file(), r#"{"Integrations":true,"Future":1}"#).unwrap();
         let (s, notice) = store.load();
         assert!(notice.is_none() && s.integrations && s.interval_seconds == 2);
+    }
+
+    #[test]
+    fn new_1_0_fields_default_when_absent_and_round_trip() {
+        let store = SettingsStore::new(temp_root("settings"));
+        std::fs::write(
+            store.file(),
+            r#"{"Alerts":true,"AlertRules":{"Cpu":{"Threshold":70}}}"#,
+        )
+        .unwrap();
+        let (s, _) = store.load();
+        assert_eq!(s.alert_rules.cpu.threshold, 70.0);
+        assert_eq!(
+            s.alert_rules.cpu.seconds, 120.0,
+            "missing nested fields take defaults"
+        );
+        assert_eq!(s.alert_rules.memory.threshold, 90.0);
+        assert_eq!(s.alert_rules.cooldown_minutes, 30.0);
+        assert!(
+            s.updates_enabled && s.update_channel == "stable" && !s.project_working_directories
+        );
+        let mut next = s.clone();
+        next.alert_rules.apps.push(AppRule {
+            name: "node.exe".into(),
+            cpu_percent: Some(50.0),
+            ..AppRule::default()
+        });
+        next.alert_rules.volume_overrides.push(VolumeRule {
+            root: r"D:\".into(),
+            enabled: false,
+            free_gb: 5.0,
+        });
+        store.save(&next).unwrap();
+        let (back, _) = store.load();
+        assert_eq!(back, next);
+        assert!(!back.alert_rules.volume(r"d:\").enabled);
+        assert_eq!(back.alert_rules.volume(r"E:\").free_gb, 10.0);
     }
 
     #[test]

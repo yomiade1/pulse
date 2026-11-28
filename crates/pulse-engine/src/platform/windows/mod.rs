@@ -9,6 +9,7 @@ mod guard;
 mod pdh;
 mod ports;
 mod process;
+mod registry;
 mod system;
 mod wake;
 
@@ -18,6 +19,7 @@ pub use details::{inspect, read_command_line};
 pub use docker::read_containers;
 pub use guard::{assess, execute};
 pub use ports::read_ports;
+pub use registry::read_policy_value;
 pub use wake::wake_report;
 
 use crate::engine::Sampler;

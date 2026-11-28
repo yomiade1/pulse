@@ -46,6 +46,7 @@ fn engine(root: &std::path::Path) -> Arc<Engine> {
         sampler: Box::new(|| Ok(Box::new(NoSampler) as Box<dyn Sampler>)),
         history_flush: Duration::ZERO,
         providers: false,
+        policy: Box::new(pulse_engine::policy::Policy::default),
     }))
 }
 

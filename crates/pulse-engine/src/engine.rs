@@ -4,6 +4,7 @@
 use crate::agents::AgentScanner;
 use crate::history::{self, History};
 use crate::model::*;
+use crate::policy::Policy;
 use crate::resilience::{Backoff, Worker, error_log, wait_all};
 use crate::settings::{Settings, SettingsStore};
 use crate::thresholds::ThresholdMonitor;
@@ -44,7 +45,11 @@ pub struct EngineOptions {
     pub history_flush: Duration,
     /// Run the port inventory and optional discovery threads.
     pub providers: bool,
+    /// Reads administrative policy; called at start and every 30 s.
+    pub policy: PolicySource,
 }
+
+pub type PolicySource = Box<dyn Fn() -> Policy + Send + Sync>;
 
 impl EngineOptions {
     /// The platform collector with the default data root.
@@ -54,6 +59,7 @@ impl EngineOptions {
             sampler: Box::new(platform::new_sampler),
             history_flush: Duration::from_secs(60),
             providers: true,
+            policy: Box::new(crate::policy::read),
         }
     }
 }
@@ -80,7 +86,12 @@ struct Shared {
     generation: AtomicU64,
     gate: Mutex<()>,
     wake: Condvar,
+    /// Settings in force: the saved settings with policy applied.
     settings: RwLock<Arc<Settings>>,
+    /// Settings as the person saved them.
+    user_settings: RwLock<Arc<Settings>>,
+    policy: RwLock<Arc<Policy>>,
+    policy_source: PolicySource,
     settings_stamp: Mutex<Option<(std::time::SystemTime, u64)>>,
     current: RwLock<Option<Arc<Snapshot>>>,
     ports: RwLock<Option<Arc<PortInventory>>>,
@@ -179,6 +190,19 @@ impl Shared {
         read(&self.settings)
     }
 
+    /// Recomputes the settings in force from the saved settings and policy and tells every thread.
+    fn apply_effective(&self) {
+        let user = read(&self.user_settings);
+        let value = Arc::new(read(&self.policy).apply(&user));
+        write(&self.settings, value.clone());
+        write(&self.projects, None);
+        write(&self.agents, None);
+        write(&self.containers, None);
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        self.signal();
+        self.emit(Event::Settings(value));
+    }
+
     fn history_path(&self) -> PathBuf {
         self.store.root().join("history.db")
     }
@@ -196,6 +220,8 @@ impl Engine {
     pub fn new(options: EngineOptions) -> Self {
         let store = SettingsStore::new(options.root);
         let (settings, notice) = store.load();
+        let policy = (options.policy)();
+        let effective = policy.apply(&settings);
         let shared = Arc::new(Shared {
             settings_stamp: Mutex::new(store.stamp()),
             store,
@@ -205,7 +231,10 @@ impl Engine {
             generation: AtomicU64::new(0),
             gate: Mutex::new(()),
             wake: Condvar::new(),
-            settings: RwLock::new(Arc::new(settings)),
+            settings: RwLock::new(Arc::new(effective)),
+            user_settings: RwLock::new(Arc::new(settings)),
+            policy: RwLock::new(Arc::new(policy)),
+            policy_source: options.policy,
             current: RwLock::new(None),
             ports: RwLock::new(None),
             containers: RwLock::new(None),
@@ -279,8 +308,23 @@ impl Engine {
         read(&self.shared.current)
     }
 
+    /// The settings in force (saved settings with administrative policy applied).
     pub fn settings(&self) -> Arc<Settings> {
         self.shared.settings()
+    }
+
+    /// The settings as saved, before policy. Changes from the person start from these.
+    pub fn user_settings(&self) -> Arc<Settings> {
+        read(&self.shared.user_settings)
+    }
+
+    pub fn policy(&self) -> Arc<Policy> {
+        read(&self.shared.policy)
+    }
+
+    /// Re-reads policy; when it changed, applies it and emits the new settings. Returns true on a change.
+    pub fn refresh_policy(&self) -> bool {
+        refresh_policy(&self.shared)
     }
 
     pub fn settings_store(&self) -> &SettingsStore {
@@ -306,7 +350,7 @@ impl Engine {
         self.startup_notice.as_deref()
     }
 
-    /// Saves and applies settings.
+    /// Saves and applies settings (as the person chose them; policy is applied on top).
     pub fn configure(&self, value: Settings) -> std::io::Result<()> {
         self.shared.store.save(&value)?;
         *self
@@ -319,15 +363,9 @@ impl Engine {
     }
 
     fn apply(&self, value: Settings) {
-        let value = Arc::new(value);
-        write(&self.shared.settings, value.clone());
+        write(&self.shared.user_settings, Arc::new(value));
         self.shared.recovered("settings");
-        write(&self.shared.projects, None);
-        write(&self.shared.agents, None);
-        write(&self.shared.containers, None);
-        self.shared.generation.fetch_add(1, Ordering::SeqCst);
-        self.shared.signal();
-        self.shared.emit(Event::Settings(value));
+        self.shared.apply_effective();
     }
 
     /// Reloads settings when another program changed the file. Returns true when settings were applied.
@@ -354,7 +392,7 @@ impl Engine {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner()) = self.shared.store.stamp();
         }
-        if *self.settings() == settings {
+        if *self.user_settings() == settings {
             return false;
         }
         self.apply(settings);
@@ -537,6 +575,18 @@ pub fn read_history(
     })
 }
 
+fn refresh_policy(s: &Shared) -> bool {
+    let next = (s.policy_source)();
+    if *read(&s.policy) == next {
+        return false;
+    }
+    write(&s.policy, Arc::new(next));
+    s.apply_effective();
+    true
+}
+
+const POLICY_REFRESH: Duration = Duration::from_secs(30);
+
 fn interval(s: &Shared) -> Duration {
     Duration::from_secs(s.settings().interval_seconds.clamp(1, 10) as u64)
 }
@@ -547,8 +597,13 @@ fn sample_loop(s: &Shared) {
     let mut consecutive_failures = 0;
     // History retries back off from 5 seconds to 10 minutes instead of reopening on every sample (B9).
     let mut retry = Backoff::new(Duration::from_secs(5), Duration::from_secs(600));
+    let mut policy_checked = Instant::now();
     while !s.stopping() {
         let started = Instant::now();
+        if policy_checked.elapsed() >= POLICY_REFRESH {
+            policy_checked = started;
+            refresh_policy(s);
+        }
         // A collector that keeps failing is rebuilt so PDH/query handles are reacquired.
         if consecutive_failures >= 3 {
             collector = None;
@@ -777,6 +832,7 @@ mod tests {
             sampler: Box::new(move || Ok(Box::new(Fake { n: 0, fail_first }) as Box<dyn Sampler>)),
             history_flush: Duration::ZERO,
             providers: false,
+            policy: Box::new(Policy::default),
         })
     }
 
@@ -885,6 +941,62 @@ mod tests {
         assert!(e.health().unwrap().contains("Settings could not be read"));
         e.configure((*e.settings()).clone()).unwrap();
         assert!(e.health().is_none());
+    }
+
+    #[test]
+    fn policy_wins_over_settings_without_changing_the_saved_file() {
+        let root = crate::settings::temp_root("engine");
+        let store = SettingsStore::new(&root);
+        store
+            .save(&Settings {
+                integrations: true,
+                docker_enabled: true,
+                ..Settings::default()
+            })
+            .unwrap();
+        let locked = Arc::new(AtomicBool::new(true));
+        let flag = locked.clone();
+        let e = Engine::new(EngineOptions {
+            root,
+            sampler: Box::new(|| Err("none".into())),
+            history_flush: Duration::ZERO,
+            providers: false,
+            policy: Box::new(move || {
+                let mut p = Policy::default();
+                if flag.load(Ordering::SeqCst) {
+                    p.disable_integrations = Some(crate::policy::Scope::Machine);
+                }
+                p
+            }),
+        });
+        assert!(!e.settings().integrations && e.settings().docker_enabled);
+        assert!(e.user_settings().integrations);
+        let events = e.subscribe();
+        // A change made by the person is saved as chosen; policy still applies on top.
+        e.configure(Settings {
+            interval_seconds: 3,
+            ..(*e.user_settings()).clone()
+        })
+        .unwrap();
+        assert!(!e.settings().integrations && e.settings().interval_seconds == 3);
+        assert!(
+            store.load().0.integrations,
+            "saved settings keep the choice"
+        );
+        assert!(!e.refresh_policy());
+        locked.store(false, Ordering::SeqCst);
+        assert!(e.refresh_policy());
+        assert!(
+            e.settings().integrations,
+            "lifting the policy restores the choice"
+        );
+        let mut saw = 0;
+        while let Ok(ev) = events.try_recv() {
+            if matches!(ev, Event::Settings(_)) {
+                saw += 1;
+            }
+        }
+        assert_eq!(saw, 2);
     }
 
     #[test]

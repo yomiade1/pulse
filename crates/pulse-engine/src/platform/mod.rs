@@ -84,6 +84,13 @@ mod fallback {
         Err(UNSUPPORTED.into())
     }
 
+    pub fn read_policy_value(
+        _scope: crate::policy::Scope,
+        _name: &str,
+    ) -> Option<crate::policy::Value> {
+        None
+    }
+
     pub fn current_user_sid() -> Option<String> {
         None
     }
