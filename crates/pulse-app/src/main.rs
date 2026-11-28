@@ -16,6 +16,9 @@ mod flyout;
 mod placement;
 mod startup;
 
+#[cfg(test)]
+mod recording_tests;
+
 #[cfg(windows)]
 mod app;
 #[cfg(windows)]

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { dismiss, toasts } from '../lib/ui.svelte';
+  import Icon from './Icon.svelte';
 </script>
 
 <!-- One polite live region; errors are not modal and never stack up (B2). -->
@@ -11,7 +12,7 @@
         {@const a = t.action}
         <button type="button" onclick={() => { a.run(); dismiss(t.id); }}>{a.label}</button>
       {/if}
-      <button type="button" aria-label="Dismiss" onclick={() => dismiss(t.id)}>✕</button>
+      <button type="button" aria-label="Dismiss" onclick={() => dismiss(t.id)}><Icon name="x" /></button>
     </div>
   {/each}
 </div>

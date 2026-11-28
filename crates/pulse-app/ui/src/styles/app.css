@@ -168,6 +168,7 @@ td.wrap { white-space: normal; overflow-wrap: anywhere; min-width: 160px; }
 .drawer > header { display: flex; align-items: flex-start; gap: 10px; padding: 16px; border-bottom: 1px solid var(--border); }
 .drawer > header h2 { font-size: 18px; overflow-wrap: anywhere; }
 .drawer > header h2:focus { outline: none; }
+.drawer .chip { white-space: normal; border-radius: 12px; }
 .drawer .body { overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
 .trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .trio div { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; min-width: 0; }
@@ -246,7 +247,7 @@ select { border: 1px solid var(--border-strong); background: var(--surface); bor
   .window { grid-template-columns: minmax(0, 1fr); }
   .menu-btn { display: inline-flex; }
   .brand { width: auto; }
-  .health .label { display: none; }
+  .health .long { display: none; }
   .rail { position: absolute; top: 0; bottom: 0; left: 0; width: 248px; z-index: 22; box-shadow: var(--shadow); display: none; }
   .rail.open { display: flex; }
   main { padding: 16px; }
@@ -262,6 +263,7 @@ select { border: 1px solid var(--border-strong); background: var(--surface); bor
   dl.kv { grid-template-columns: minmax(0, 1fr); gap: 2px 0; }
   dl.kv dd { margin-bottom: 8px; }
   .trio { grid-template-columns: minmax(0, 1fr); }
+  .cellbar { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

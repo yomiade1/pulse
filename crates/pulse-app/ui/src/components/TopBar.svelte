@@ -19,9 +19,9 @@
   {#if app.blocked}
     <span class="health"><i class="dot warn"></i><span class="label">Not monitoring</span></span>
   {:else if app.health}
-    <button type="button" class="health" onclick={() => router.go('about')}><i class="dot warn"></i><span class="label">Some readings are unavailable</span><span class="sr-only">, open About &amp; health</span></button>
+    <button type="button" class="health" onclick={() => router.go('about')}><i class="dot warn"></i><span class="label">Limited<span class="long"> · some readings are unavailable</span></span><span class="sr-only">, open About &amp; health</span></button>
   {:else if updated}
-    <span class="health"><i class="dot"></i><span class="label">Live · updated <b class="num">{updated}</b></span></span>
+    <span class="health"><i class="dot"></i><span class="label">Live<span class="long"> · updated <b class="num">{updated}</b></span></span></span>
   {:else}
     <span class="health"><i class="dot idle"></i><span class="label">Starting…</span></span>
   {/if}
