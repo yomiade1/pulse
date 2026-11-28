@@ -81,7 +81,7 @@
     <section class="panel" aria-labelledby="a-h">
       <header><h2 id="a-h">Alerts</h2></header>
       <Switch checked={s.Alerts} label="Tell me about sustained problems"
-        description="After two minutes of CPU above 85%, memory above 90%, or a volume with less than 10 GB free; at most once every 30 minutes for each. Alerts appear in Pulse and its tray tooltip."
+        description="After two minutes of CPU above 85%, memory above 90%, or a volume with less than 10 GB free; at most once every 30 minutes for each. Alerts appear inside Pulse; Windows notifications come with the installer."
         onchange={(v) => set({ Alerts: v })} />
     </section>
 
