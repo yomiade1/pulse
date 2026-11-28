@@ -128,6 +128,7 @@ public partial class MainWindow : Window
             if (!quitting && snapshot is not null)
                 Render();
         });
+        host.Notice += message => Dispatcher.BeginInvoke(() => ShowNotice("Pulse", message));
         host.Alerted += alert => Dispatcher.BeginInvoke(() =>
         {
             if (!quitting && settings.Alerts)
@@ -143,6 +144,19 @@ public partial class MainWindow : Window
             }
         };
         host.Start();
+        if (host.StartupNotice is { } notice)
+            Dispatcher.BeginInvoke(() => ShowNotice("Pulse settings were recovered", notice), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+    }
+
+    readonly NoticeGate notices = new();
+
+    // Non-modal notice (B2): a notification-area balloon, de-duplicated by message and rate-limited by NoticeGate.
+    public void ShowNotice(string title, string message)
+    {
+        if (quitting || !notices.Admit(title + "\n" + message, DateTimeOffset.UtcNow, out int suppressed))
+            return;
+        string text = suppressed > 0 ? $"{message} ({suppressed} similar notices were not shown.)" : message;
+        tray.ShowBalloonTip(10000, title, text.Length > 255 ? text[..252] + "..." : text, System.Windows.Forms.ToolTipIcon.Warning);
     }
 
     static System.Drawing.Icon TrayIcon()
@@ -944,13 +958,21 @@ public partial class MainWindow : Window
         tray.Visible = false;
         tray.Icon?.Dispose();
         tray.Dispose();
+        // Shutdown is bounded (B13): the host abandons stuck loops after a few seconds, and the process is
+        // forced to exit if WPF shutdown itself does not complete.
+        int code = Environment.ExitCode;
+        _ = Task.Delay(MonitorHost.ShutdownTimeout + TimeSpan.FromSeconds(3)).ContinueWith(_ => Environment.Exit(code), TaskScheduler.Default);
         try
         {
-            await host.DisposeAsync();
+            await host.DisposeAsync().AsTask().WaitAsync(MonitorHost.ShutdownTimeout + TimeSpan.FromSeconds(1));
+        }
+        catch (TimeoutException timeout)
+        {
+            ErrorLog.Write("Host shutdown exceeded its bound", timeout);
         }
         finally
         {
-            System.Windows.Application.Current.Shutdown(Environment.ExitCode);
+            System.Windows.Application.Current.Shutdown(code);
         }
     }
 }

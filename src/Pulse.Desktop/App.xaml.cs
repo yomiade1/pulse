@@ -30,8 +30,10 @@ public partial class App : System.Windows.Application
                 return;
             }
 
-            // A failed UI action must not stop monitoring; report it and keep running.
-            System.Windows.MessageBox.Show($"Pulse could not complete that action:\n{error.Exception.Message}\n\nDetails were written to {Pulse.ErrorLog.PathName}.", "Pulse", MessageBoxButton.OK, MessageBoxImage.Warning);
+            // A failed UI action must not stop monitoring. One non-modal, de-duplicated, rate-limited notice
+            // replaces the modal box that previously stacked up once per failing render (B2).
+            if (MainWindow is MainWindow window)
+                window.ShowNotice("Pulse hit a problem", $"{error.Exception.Message} Details are in {Pulse.ErrorLog.PathName}.");
         };
         AppDomain.CurrentDomain.UnhandledException += (_, error) =>
         {
