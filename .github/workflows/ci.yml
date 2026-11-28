@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch supersedes a running check of an older one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 # Actions are pinned by commit SHA (S5); the comment names the release the SHA belongs to.
 jobs:
   build-and-test:
