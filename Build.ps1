@@ -17,6 +17,8 @@ function Invoke-PulseDotnet([string[]]$CommandArgs) {
 Invoke-PulseDotnet @('restore', 'Pulse.slnx', '--configfile', 'NuGet.Config')
 Invoke-PulseDotnet @('build', 'Pulse.slnx', '-c', 'Release', '--no-restore')
 if ($Test) {
+    & '.\tests\Pulse.UnitTests\bin\Release\net10.0-windows\Pulse.UnitTests.exe'
+    if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed' }
     & '.\tests\Pulse.Tests\bin\Release\net10.0-windows\Pulse.Tests.exe'
     if ($LASTEXITCODE -ne 0) { throw 'Integration tests failed' }
 }

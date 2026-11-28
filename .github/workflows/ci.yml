@@ -7,15 +7,53 @@ on:
 permissions:
   contents: read
 
+# Actions are pinned by commit SHA (S5); the comment names the release the SHA belongs to.
 jobs:
   build-and-test:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
-      - name: Build and run native integration tests
+      - name: Build, unit tests and native integration tests
         shell: powershell
         run: ./Build.ps1 -Test
+      - name: Contract fixtures are in sync with the operation table
+        shell: powershell
+        run: |
+          & ./tests/Pulse.UnitTests/bin/Release/net10.0-windows/Pulse.UnitTests.exe --write-contracts
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture writer failed' }
+          git diff --exit-code -- tests/contracts
+          if ($LASTEXITCODE -ne 0) { throw 'Generated contract fixtures differ from the checked-in files. Record intended changes in tests/contracts/README.md and commit the regenerated files.' }
+
+  release-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    needs: build-and-test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          global-json-file: global.json
+      - name: Publish self-contained build
+        shell: powershell
+        run: ./Build.ps1 -Publish
+      - name: Published-build smoke (startup, CLI, MCP, renders, install/uninstall)
+        shell: powershell
+        run: ./tests/Verify-Release.ps1
+      - name: Keep smoke evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-smoke
+          path: |
+            artifacts/release-check-*/
+            artifacts/Pulse-Windows-x64.zip
+          if-no-files-found: warn
+          retention-days: 14
