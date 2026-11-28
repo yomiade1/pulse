@@ -16,7 +16,7 @@ mod wake;
 
 pub use audio::{audio_sessions, set_audio};
 pub use bluetooth::bluetooth_devices;
-pub use details::{inspect, read_command_line};
+pub use details::{inspect, read_command_line, read_working_directory};
 pub use docker::read_containers;
 pub use firewall::read_firewall;
 pub use guard::{assess, execute};

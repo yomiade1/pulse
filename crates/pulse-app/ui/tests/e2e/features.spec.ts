@@ -241,3 +241,13 @@ test.describe('process tree', () => {
     expect(await calls(page, 'end_tree')).toEqual([]);
   });
 });
+
+test('matching projects by working folder is opt-in and locked by command-line policy', async ({ page }) => {
+  await open(page, 'settings');
+  const sw = page.getByRole('switch', { name: 'Also match by working folder' });
+  await expect(sw).toHaveAttribute('aria-checked', 'false');
+  await sw.click();
+  expect((await calls(page, 'configure')).at(-1)?.args).toEqual({ patch: { ProjectWorkingDirectories: true } });
+  await open(page, 'settings', { query: 'scenario=managed' });
+  await expect(page.getByRole('switch', { name: /Also match by working folder/ })).toBeDisabled();
+});

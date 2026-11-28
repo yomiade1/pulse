@@ -154,7 +154,44 @@ pub fn read(
     roots: &[String],
     processes: &[ProcessRow],
     inspect_arguments: bool,
+    read_command_line: impl FnMut(&ProcessRow) -> Option<String>,
+) -> ProjectInventory {
+    read_with(
+        roots,
+        processes,
+        &Options {
+            arguments: inspect_arguments,
+            working_directories: false,
+        },
+        read_command_line,
+        |_| None,
+        &[],
+    )
+}
+
+/// What project matching may read (both opt-in, in the command-line permission tier).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options {
+    pub arguments: bool,
+    pub working_directories: bool,
+}
+
+/// How many working directories one pass may read.
+pub const MAX_WORKING_DIRECTORIES: usize = 512;
+
+/// Reads processes into projects. In order, a process belongs to the deepest configured root that contains:
+/// 1. its current working directory (opt-in; read from the process),
+/// 2. its executable,
+/// 3. an absolute path in a developer tool's command line (opt-in),
+/// 4. otherwise, the project of its verified parent (`links`, creation-time checked), so a dev server started
+///    from a terminal in the project folder belongs to it.
+pub fn read_with(
+    roots: &[String],
+    processes: &[ProcessRow],
+    options: &Options,
     mut read_command_line: impl FnMut(&ProcessRow) -> Option<String>,
+    mut read_working_directory: impl FnMut(&ProcessRow) -> Option<String>,
+    links: &[crate::tree::TreeLink],
 ) -> ProjectInventory {
     let mut normalized: Vec<String> = Vec::new();
     for r in roots {
@@ -167,19 +204,38 @@ pub fn read(
     // Deepest root wins for nested roots; ties keep configuration order.
     let mut by_depth: Vec<usize> = (0..normalized.len()).collect();
     by_depth.sort_by_key(|&i| std::cmp::Reverse(normalized[i].chars().count()));
-    let mut members: Vec<Vec<ProjectProcess>> = vec![Vec::new(); normalized.len()];
-    let mut unassociated = 0;
+    let deepest = |path: &str| {
+        by_depth
+            .iter()
+            .copied()
+            .find(|&i| under(path, &normalized[i]))
+    };
+    let mut found: Vec<Option<(usize, &'static str)>> = vec![None; processes.len()];
     let mut inspected = 0;
-    for p in processes {
-        let mut root = p.path.as_deref().and_then(|path| {
-            by_depth
-                .iter()
-                .copied()
-                .find(|&i| under(path, &normalized[i]))
-        });
-        let mut evidence = "Executable path under configured root";
-        if root.is_none()
-            && inspect_arguments
+    let mut directories = 0;
+    for (n, p) in processes.iter().enumerate() {
+        if normalized.is_empty() {
+            break;
+        }
+        if options.working_directories && directories < MAX_WORKING_DIRECTORIES && p.pid > 4 {
+            directories += 1;
+            if let Some(i) = read_working_directory(p).and_then(|d| {
+                deepest(&d).or_else(|| {
+                    by_depth
+                        .iter()
+                        .copied()
+                        .find(|&i| eq_ignore_case(&d, &normalized[i]))
+                })
+            }) {
+                found[n] = Some((i, "Working folder under configured root (opt-in)"));
+                continue;
+            }
+        }
+        if let Some(i) = p.path.as_deref().and_then(deepest) {
+            found[n] = Some((i, "Executable path under configured root"));
+            continue;
+        }
+        if options.arguments
             && inspected < MAX_COMMAND_LINES
             && DEVELOPER_TOOLS.iter().any(|t| eq_ignore_case(t, &p.name))
         {
@@ -196,17 +252,60 @@ pub fn read(
                     })
                     .filter(|a| fully_qualified(a))
                     .collect();
-                root = by_depth
+                if let Some(i) = by_depth
                     .iter()
                     .copied()
-                    .find(|&i| paths.iter().any(|path| under(path, &normalized[i])));
-                evidence =
-                    "Absolute developer command-line argument under configured root (opt-in)";
+                    .find(|&i| paths.iter().any(|path| under(path, &normalized[i])))
+                {
+                    found[n] = Some((
+                        i,
+                        "Absolute developer command-line argument under configured root (opt-in)",
+                    ));
+                }
             }
         }
-        match root {
+    }
+    // Inherit from verified parents, repeatedly so grandchildren follow (bounded by the tree depth).
+    if !links.is_empty() {
+        let index: std::collections::HashMap<(i32, i64), usize> = processes
+            .iter()
+            .enumerate()
+            .map(|(n, p)| ((p.pid, p.created), n))
+            .collect();
+        let parent_of: Vec<Option<usize>> = processes
+            .iter()
+            .map(|p| {
+                links
+                    .iter()
+                    .find(|l| l.pid == p.pid && l.created == p.created.to_string())
+                    .and_then(|l| {
+                        let created: i64 = l.parent_created.as_deref()?.parse().ok()?;
+                        index.get(&(l.parent_pid?, created)).copied()
+                    })
+            })
+            .collect();
+        for _ in 0..16 {
+            let mut changed = false;
+            for n in 0..processes.len() {
+                if found[n].is_none()
+                    && let Some(parent) = parent_of[n]
+                    && let Some((i, _)) = found[parent]
+                {
+                    found[n] = Some((i, "Started by a process in this project"));
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+    }
+    let mut members: Vec<Vec<ProjectProcess>> = vec![Vec::new(); normalized.len()];
+    let mut unassociated = 0;
+    for (p, f) in processes.iter().zip(found) {
+        match f {
             None => unassociated += 1,
-            Some(i) => members[i].push(ProjectProcess {
+            Some((i, evidence)) => members[i].push(ProjectProcess {
                 pid: p.pid,
                 created: p.created,
                 name: p.name.clone(),
@@ -215,6 +314,20 @@ pub fn read(
                 evidence: evidence.into(),
             }),
         }
+    }
+    let mut sources = vec!["Executable paths"];
+    if options.working_directories {
+        sources.insert(0, "working folders (up to 512 processes)");
+    }
+    if options.arguments {
+        sources.push("up to 256 developer-process command lines");
+    }
+    if !links.is_empty() {
+        sources.push("parent processes");
+    }
+    let mut first = sources.join(", ");
+    if let Some(c) = first.get(0..1) {
+        first = c.to_uppercase() + &first[1..];
     }
     ProjectInventory {
         at: Timestamp::now(),
@@ -225,12 +338,8 @@ pub fn read(
             .collect(),
         unassociated,
         coverage: format!(
-            "Executable paths{}; relative arguments/CWD/ancestry remain unresolved. Nested roots use the deepest matching root; project files are not crawled.",
-            if inspect_arguments {
-                " and up to 256 developer-process command lines"
-            } else {
-                " only"
-            }
+            "{first}{}. Nested roots use the deepest matching root; project files are not crawled.",
+            if sources.len() == 1 { " only" } else { "" }
         ),
     }
 }
@@ -330,5 +439,78 @@ mod tests {
         });
         assert_eq!(inv.projects[0].processes.len(), 1);
         assert!(inv.projects[0].processes[0].evidence.contains("opt-in"));
+    }
+
+    #[test]
+    fn working_folder_comes_first_and_children_inherit() {
+        let mut shell = samples::process(10, Some(r"C:\Program Files\PowerShell\7\pwsh.exe"));
+        shell.created = 100;
+        let mut node = samples::process(20, Some(r"C:\Program Files\nodejs\node.exe"));
+        node.created = 200;
+        let mut esbuild = samples::process(30, Some(r"C:\tools\esbuild.exe"));
+        esbuild.created = 300;
+        let mut unrelated = samples::process(40, Some(r"C:\tools\other.exe"));
+        unrelated.created = 50;
+        let procs = vec![shell, node, esbuild, unrelated];
+        let parents = std::collections::HashMap::from([(20, 10), (30, 20), (40, 10)]);
+        let links = crate::tree::links(&procs, &parents);
+        let mut reads = 0;
+        let inv = read_with(
+            &[r"C:\code\web".to_owned()],
+            &procs,
+            &Options {
+                arguments: false,
+                working_directories: true,
+            },
+            |_| panic!("command lines not read"),
+            |p| {
+                reads += 1;
+                (p.pid == 10).then(|| r"C:\code\web\src".to_owned())
+            },
+            &links,
+        );
+        assert_eq!(reads, 4);
+        let members = &inv.projects[0].processes;
+        let evidence = |pid| {
+            members
+                .iter()
+                .find(|m| m.pid == pid)
+                .map(|m| m.evidence.clone())
+        };
+        assert_eq!(
+            evidence(10).unwrap(),
+            "Working folder under configured root (opt-in)"
+        );
+        assert_eq!(
+            evidence(20).unwrap(),
+            "Started by a process in this project"
+        );
+        assert_eq!(
+            evidence(30).unwrap(),
+            "Started by a process in this project",
+            "grandchildren follow"
+        );
+        assert_eq!(
+            evidence(40),
+            None,
+            "a 'child' older than its parent is a reused PID"
+        );
+        assert_eq!(inv.unassociated, 1);
+        assert!(inv.coverage.starts_with("Working folders"));
+    }
+
+    #[test]
+    fn working_folders_are_not_read_unless_opted_in() {
+        let procs = vec![samples::process(10, Some(r"C:\x\a.exe"))];
+        let inv = read_with(
+            &[r"C:\code".to_owned()],
+            &procs,
+            &Options::default(),
+            |_| panic!("no command lines"),
+            |_| panic!("no working folders"),
+            &[],
+        );
+        assert_eq!(inv.unassociated, 1);
+        assert!(inv.coverage.starts_with("Executable paths only"));
     }
 }

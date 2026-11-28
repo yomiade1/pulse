@@ -55,6 +55,10 @@ mod fallback {
         None
     }
 
+    pub fn read_working_directory(_row: &ProcessRow) -> Option<String> {
+        None
+    }
+
     pub fn assess(row: &ProcessRow) -> ActionAssessment {
         crate::guard::uninspectable(row, UNSUPPORTED)
     }

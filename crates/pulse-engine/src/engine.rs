@@ -973,12 +973,33 @@ fn discovery_loop(s: &Shared) {
         let projects = read(&s.current).map(|snapshot| {
             let mut reads = 0usize;
             let roots = settings.project_roots.clone().unwrap_or_default();
-            let inventory = projects::read(&roots, &snapshot.processes, settings.project_arguments, |row| {
-                reads += 1;
-                platform::read_command_line(row)
-            });
-            if reads > 0 {
-                let entry = serde_json::json!({ "at": Timestamp::now(), "caller": "projects", "reads": reads, "returned": false });
+            let mut cwd_reads = 0usize;
+            let options = projects::Options {
+                arguments: settings.project_arguments,
+                working_directories: settings.project_working_directories,
+            };
+            let links = if roots.is_empty() {
+                Vec::new()
+            } else {
+                crate::tree::links(&snapshot.processes, &platform::parent_pids())
+            };
+            let inventory = projects::read_with(
+                &roots,
+                &snapshot.processes,
+                &options,
+                |row| {
+                    reads += 1;
+                    platform::read_command_line(row)
+                },
+                |row| {
+                    cwd_reads += 1;
+                    platform::read_working_directory(row)
+                },
+                &links,
+            );
+            if reads > 0 || cwd_reads > 0 {
+                // One entry per pass, in the same log as command-line reads (S3); nothing read is stored.
+                let entry = serde_json::json!({ "at": Timestamp::now(), "caller": "projects", "reads": reads, "workingDirectoryReads": cwd_reads, "returned": false });
                 let _ = crate::resilience::append_rotated(&s.store.root().join("command-line-access.jsonl"), &format!("{entry}\n"), 1024 * 1024);
             }
             Arc::new(inventory)

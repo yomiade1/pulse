@@ -512,3 +512,84 @@ pub fn inspect(row: &ProcessRow, arguments: bool) -> ProcessDetail {
         issues,
     }
 }
+
+/// Reads the current working directory of an exact instance from its process parameters (64-bit PEB layout);
+/// `None` if it exited, was reused, access is denied or the layout is not the expected one. Never written or kept.
+#[cfg(target_pointer_width = "64")]
+pub fn read_working_directory(row: &ProcessRow) -> Option<String> {
+    use windows::Win32::System::Diagnostics::Debug::ReadProcessMemory;
+    use windows::Win32::System::Threading::{PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_READ};
+    // PEB.ProcessParameters and RTL_USER_PROCESS_PARAMETERS.CurrentDirectory.DosPath on 64-bit Windows.
+    const PEB_PARAMETERS: usize = 0x20;
+    const PARAMETERS_CURRENT_DIRECTORY: usize = 0x38;
+    let h = process::open(
+        row.pid as u32,
+        PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ,
+    )
+    .ok()?;
+    if process::times(&h)?.0 != row.created {
+        return None;
+    }
+    let mut info = PROCESS_BASIC_INFORMATION::default();
+    let mut len = 0u32;
+    // SAFETY: the out buffer is a correctly sized PROCESS_BASIC_INFORMATION.
+    unsafe {
+        NtQueryInformationProcess(
+            h.0,
+            ProcessBasicInformation,
+            (&mut info as *mut PROCESS_BASIC_INFORMATION).cast(),
+            std::mem::size_of::<PROCESS_BASIC_INFORMATION>() as u32,
+            &mut len,
+        )
+        .ok()
+        .ok()?;
+    }
+    let read = |address: usize, out: &mut [u8]| -> Option<()> {
+        let mut done = 0usize;
+        // SAFETY: reads into a local buffer of the given size; the remote address is only dereferenced by the kernel.
+        unsafe {
+            ReadProcessMemory(
+                h.0,
+                address as *const _,
+                out.as_mut_ptr().cast(),
+                out.len(),
+                Some(&mut done),
+            )
+            .ok()?;
+        }
+        (done == out.len()).then_some(())
+    };
+    let peb = info.PebBaseAddress as usize;
+    if peb == 0 {
+        return None;
+    }
+    let mut word = [0u8; 8];
+    read(peb + PEB_PARAMETERS, &mut word)?;
+    let parameters = usize::from_le_bytes(word);
+    if parameters == 0 {
+        return None;
+    }
+    // UNICODE_STRING: Length (u16), MaximumLength (u16), padding (u32), Buffer (u64).
+    let mut header = [0u8; 16];
+    read(parameters + PARAMETERS_CURRENT_DIRECTORY, &mut header)?;
+    let length = u16::from_le_bytes([header[0], header[1]]) as usize;
+    let buffer = usize::from_le_bytes(header[8..16].try_into().ok()?);
+    if length == 0 || !length.is_multiple_of(2) || length > 64 * 1024 || buffer == 0 {
+        return None;
+    }
+    let mut bytes = vec![0u8; length];
+    read(buffer, &mut bytes)?;
+    let units: Vec<u16> = bytes
+        .chunks_exact(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .collect();
+    let path = String::from_utf16(&units).ok()?;
+    // A drive-letter or UNC directory, as Windows stores it (with a trailing backslash).
+    (path.len() >= 3 && (path.as_bytes()[1] == b':' || path.starts_with(r"\\")))
+        .then(|| path.trim_end_matches('\\').to_owned())
+}
+
+#[cfg(not(target_pointer_width = "64"))]
+pub fn read_working_directory(_row: &ProcessRow) -> Option<String> {
+    None
+}
