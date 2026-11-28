@@ -89,6 +89,10 @@ impl Endpoints for EngineEndpoints {
         }))
     }
 
+    fn recovered(&self) {
+        self.engine.report_recovered("ipc");
+    }
+
     fn report(&self, context: &str, message: &str) {
         pulse_engine::resilience::error_log::note(&format!("{context}: {message}"));
         self.engine

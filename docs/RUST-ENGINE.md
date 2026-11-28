@@ -44,7 +44,7 @@ Other typed calls: `current`, `ports`, `projects`, `agents`, `containers`, `rece
 - Data root: `PULSE_DATA_DIR` when it is a fully qualified path, otherwise `%LOCALAPPDATA%\PulseWindows`.
 - `settings.json`: the same PascalCase format; missing properties take defaults, unknown ones are ignored. Recovery from `.bak`, then defaults, with the damaged file kept as `.damaged` (B12). One addition: `RedactCommandLines` (default `true`); the 0.2.1 desktop drops it when it rewrites the file, which restores the default.
 - `history.db`: schema 3 read and written in place (same tables, migrations 0→3, `quick_check` on open, quarantine to `history.db.corrupt-<UTC stamp>`, readers never create or migrate). App usage is flushed once a minute (B8). Covered by `history::tests::schema_three_written_by_0_2_1_is_read_and_appended_in_place` and `schema_two_migrates_and_keeps_data`.
-- Pipe: `\\.\pipe\PulseWindows-<SID>`, DACL `D:P(A;;GA;;;<SID>)`, remote clients rejected, first-instance flag, four instances, one line each way, 64 KiB / 4 MiB limits; the pipe exists only while integrations are on (S4). The client refuses a pipe not owned by the current user (as .NET `CurrentUserOnly`).
+- Pipe: `\\.\pipe\PulseWindows-<SID>`, DACL `D:P(A;;GA;;;<SID>)`, remote clients rejected, first-instance flag, four listeners, one line each way, 64 KiB / 4 MiB limits; the pipe exists only while integrations are on (S4). The client refuses a pipe not owned by the current user (as .NET `CurrentUserOnly`).
 - `action-audit.jsonl` and `error.log`: same files, same rotation at 1 MiB.
 
 ## Findings carried and fixed

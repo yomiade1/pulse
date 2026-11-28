@@ -89,6 +89,8 @@ pub trait Endpoints: Send + Sync {
     /// `Ok(None)` means the host does not provide the operation.
     fn extra(&self, operation: &str, args: &Arguments) -> Result<Option<Value>, Failure>;
     fn report(&self, _context: &str, _message: &str) {}
+    /// The transport is healthy again (a pipe instance was created).
+    fn recovered(&self) {}
 }
 
 pub fn stale(s: &Snapshot, now: Timestamp) -> bool {

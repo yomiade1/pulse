@@ -101,7 +101,6 @@ mod windows_pipe {
         options
             .first_pipe_instance(first)
             .reject_remote_clients(true)
-            .max_instances(LISTENERS)
             .in_buffer_size(4096)
             .out_buffer_size(4096)
             .pipe_mode(PipeMode::Byte);
@@ -169,7 +168,10 @@ mod windows_pipe {
             let server = match pipe.take() {
                 Some(p) => p,
                 None => match create(false) {
-                    Ok(p) => p,
+                    Ok(p) => {
+                        endpoints.recovered();
+                        p
+                    }
                     Err(e) => {
                         endpoints.report("IPC listener failed; retrying", &e.to_string());
                         tokio::select! {
@@ -195,7 +197,10 @@ mod windows_pipe {
     pub async fn serve(endpoints: Arc<dyn Endpoints>, mut stop: watch::Receiver<bool>) {
         let first = loop {
             match create(true) {
-                Ok(p) => break p,
+                Ok(p) => {
+                    endpoints.recovered();
+                    break p;
+                }
                 Err(e) => {
                     endpoints.report(
                         "IPC pipe is owned by another Pulse host; retrying",
