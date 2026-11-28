@@ -181,6 +181,17 @@ mod live {
             }
         });
         let mut host = Host { child };
+        let result = replay(&suite, &cli_exe, &data, &mut host);
+        if result.is_err() {
+            let log = std::fs::read_to_string(data.join("error.log"))
+                .unwrap_or_else(|_| "(no error.log)".into());
+            eprintln!("--- host error.log ---\n{log}--- end ---");
+        }
+        result
+    }
+
+    fn replay(suite: &Suite, cli_exe: &Path, data: &Path, host: &mut Host) -> R<()> {
+        let (cli_exe, data) = (cli_exe.to_path_buf(), data.to_path_buf());
 
         // B9: the damaged file is moved aside and a working history is started.
         until(
@@ -211,7 +222,7 @@ mod live {
             clock.elapsed() < Duration::from_secs(4),
             "connect failure is prompt",
         )?;
-        mcp_cases(&suite, &cli_exe, &data, "absent")?;
+        mcp_cases(suite, &cli_exe, &data, "absent")?;
 
         write_settings(&data, true)?;
         until(
@@ -300,7 +311,7 @@ mod live {
                 format!("pipe case '{}': {}", c.name, errors.join("; ")),
             )?;
         }
-        mcp_cases(&suite, &cli_exe, &data, "running")?;
+        mcp_cases(suite, &cli_exe, &data, "running")?;
 
         // CLI against the running host.
         let (code, out, _) = cli(&cli_exe, &data, &["top", "--limit=3", "--csv"])?;

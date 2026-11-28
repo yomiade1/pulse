@@ -16,10 +16,11 @@ const PIPE: &str = r"\\.\pipe\docker_engine";
 /// Another local account could create the pipe while Docker is stopped. Accept only pipes owned by this user
 /// (Docker Desktop backend), LocalSystem or Administrators (service-hosted engines).
 fn verify_owner(handle: HANDLE) -> Result<(), String> {
-    let owner = handle_owner_sid(handle);
-    let me = super::current_user_sid();
-    match owner {
-        Some(o) if Some(&o) == me.as_ref() || o == "S-1-5-18" || o == "S-1-5-32-544" => Ok(()),
+    if super::owned_by_current_user(handle) {
+        return Ok(());
+    }
+    match handle_owner_sid(handle) {
+        Some(o) if o == "S-1-5-18" || o == "S-1-5-32-544" => Ok(()),
         _ => {
             Err("docker_engine pipe is owned by an unexpected account; refusing to read it".into())
         }

@@ -118,6 +118,46 @@ pub(crate) fn token_user_sid(process: HANDLE) -> Option<String> {
     }
 }
 
+/// Default owner SID of this process's token: the user SID, or `S-1-5-32-544` (Administrators) in an elevated
+/// process. Objects the process creates (such as the Pulse pipe) are owned by it.
+pub fn current_owner_sid() -> Option<String> {
+    use windows::Win32::Security::{TOKEN_OWNER, TokenOwner};
+    // SAFETY: standard token query; buffers are sized from the first call and bounded.
+    unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).ok()?;
+        let token = Owned(token);
+        let mut size = 0u32;
+        let _ = GetTokenInformation(token.0, TokenOwner, None, 0, &mut size);
+        if size == 0 || size > 65536 {
+            return None;
+        }
+        let mut buffer = vec![0u64; (size as usize).div_ceil(8)];
+        GetTokenInformation(
+            token.0,
+            TokenOwner,
+            Some(buffer.as_mut_ptr().cast()),
+            size,
+            &mut size,
+        )
+        .ok()?;
+        let owner = &*(buffer.as_ptr() as *const TOKEN_OWNER);
+        sid_string(owner.Owner)
+    }
+}
+
+/// True when a kernel object is owned by the current user, either directly or through this token's default
+/// owner (the check .NET `PipeOptions.CurrentUserOnly` makes).
+pub fn owned_by_current_user(handle: HANDLE) -> bool {
+    match handle_owner_sid(handle) {
+        Some(owner) => {
+            Some(&owner) == current_user_sid().as_ref()
+                || Some(&owner) == current_owner_sid().as_ref()
+        }
+        None => false,
+    }
+}
+
 /// The current user's SID, for example `S-1-5-21-...`.
 pub fn current_user_sid() -> Option<String> {
     // SAFETY: GetCurrentProcess returns a pseudo-handle that needs no closing.

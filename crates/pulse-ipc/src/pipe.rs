@@ -295,9 +295,7 @@ mod windows_pipe {
                         Err(e) => return Err(e.to_string()),
                     }
                 };
-                let owner =
-                    pulse_engine::platform::handle_owner_sid(HANDLE(client.as_raw_handle()));
-                if owner.is_none() || owner != pulse_engine::platform::current_user_sid() {
+                if !pulse_engine::platform::owned_by_current_user(HANDLE(client.as_raw_handle())) {
                     return Err("The pipe is not owned by the current user".to_owned());
                 }
                 client
