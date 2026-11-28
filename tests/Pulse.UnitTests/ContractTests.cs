@@ -9,7 +9,7 @@ namespace Pulse.UnitTests;
 static class ContractTests
 {
     static readonly ContractSuite Suite = new(ContractSchemas.FindRoot());
-    static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, NewLine = "\n", Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     static void Valid(List<string> errors, string what) => Assert.True(errors.Count == 0, what + ": " + string.Join("; ", errors));
     static JsonElement Json(object? value) => JsonSerializer.SerializeToElement(value);

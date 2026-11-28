@@ -178,7 +178,7 @@ try
     // Pure contracts: CSV escaping, version source, argument parsing, staleness, bucket sizing.
     Check(Csv.Field("=cmd|' /C calc'!A0") == "\"'=cmd|' /C calc'!A0\"", "CSV formula neutralized");
     Check(Csv.Field("-5.5") == "\"-5.5\"" && Csv.Field("say \"hi\"") == "\"say \"\"hi\"\"\"", "CSV numbers kept and quotes doubled");
-    Check(ProductInfo.Version == "0.2.0", "single-source product version: " + ProductInfo.Version);
+    Check(ProductInfo.Version == "0.2.1", "single-source product version: " + ProductInfo.Version);
     var processSpec = Ipc.Operations.Single(o => o.Name == "process");
     static bool Rejects(Action action)
     {
@@ -333,6 +333,7 @@ try
         }
     }
 
+    await Pulse.Tests.HostContracts.Run();
     try
     {
         Console.WriteLine($"Audio capability: {Audio.Read().Length} sessions");
