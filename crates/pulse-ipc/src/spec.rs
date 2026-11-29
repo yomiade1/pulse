@@ -131,7 +131,7 @@ pub fn operations() -> &'static [OperationSpec] {
             op("processes", "Processes", "Process instances (PID plus creation identity), busiest CPU first. Discloses total and omitted rows.", true, true, vec![limit(2048, 200), filter(NAME_FILTER)]),
             op("ports", "Listening ports", "IPv4/IPv6 TCP listeners and UDP bindings with owner identity coverage.", true, true, vec![limit(4096, 200), filter("Case-insensitive substring of process name, address or port")]),
             op("projects", "Projects", "Processes associated with explicitly configured project roots.", true, true, vec![]),
-            op("agents", "Agent sessions", "Opt-in local Codex/Claude session metadata; activity state remains unknown.", true, true, vec![]),
+            op("agents", "Agent sessions", "Opt-in local Codex/Claude session metadata (never prompts or responses). State is running, idle or not running when a running agent process can be matched to the session folder, otherwise unknown with the reason.", true, true, vec![]),
             op("containers", "Containers", "Opt-in local Docker Desktop container inventory.", true, true, vec![]),
             op("battery", "Battery", "Battery charge and AC power state.", false, true, vec![]),
             op(
