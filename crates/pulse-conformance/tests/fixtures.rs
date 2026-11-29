@@ -194,6 +194,16 @@ fn fixture_metadata_matches_the_operation_table() {
 }
 
 #[test]
+fn generated_fixture_files_are_up_to_date() {
+    let stale =
+        pulse_conformance::fixtures::drift(&pulse_conformance::schema::find_root()).unwrap();
+    assert!(
+        stale.is_empty(),
+        "regenerate with `cargo run -p pulse-conformance --bin pulse-fixtures -- --write` and record the change in tests/contracts/README.md: {stale:?}"
+    );
+}
+
+#[test]
 fn tools_list_matches_the_fixture() {
     assert_eq!(
         mcp::tools_list(),
@@ -521,7 +531,7 @@ fn host_provided_operations_match_their_fixtures_with_data() {
         ),
         "awake",
     );
-    // B20: the parent row carries nulls, never invented zeros.
+    // The parent row carries nulls, never invented zeros.
     let parent = ProcessRow {
         path: None,
         cpu: None,

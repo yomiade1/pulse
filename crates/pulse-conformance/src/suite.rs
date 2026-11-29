@@ -1,4 +1,4 @@
-//! Reads `tests/contracts` and checks replies, error cases and MCP cases (a port of `ContractSuite`).
+//! Reads `tests/contracts` and checks replies, error cases and MCP cases.
 
 use crate::schema::Schemas;
 use serde_json::Value;

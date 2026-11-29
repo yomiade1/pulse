@@ -1,6 +1,6 @@
 //! Validates JSON against the fixtures in `tests/contracts`. Implements only the JSON Schema 2020-12 keywords
 //! listed in `tests/contracts/README.md`; any other keyword is an error, so every host's validator reads the
-//! fixtures the same way (a port of `tests/Shared/Contracts.cs`).
+//! fixtures the same way.
 
 use regex::Regex;
 use serde_json::Value;

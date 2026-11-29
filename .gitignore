@@ -1,11 +1,5 @@
-.dotnet/
-**/bin/
-**/obj/
+/target/
 artifacts/
-.vs/
-.build-profile/
-.packages/
+__pycache__/
 marketing/preview-*.png
 marketing/VALIDATION.txt
-/target/
-!crates/**/src/bin/

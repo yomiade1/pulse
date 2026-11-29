@@ -12,59 +12,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# Actions are pinned by commit SHA (S5); the comment names the release the SHA belongs to.
+# Actions are pinned by commit SHA; the comment names the release the SHA belongs to.
 jobs:
-  build-and-test:
-    runs-on: windows-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
-        with:
-          global-json-file: global.json
-      - name: Build, unit tests and native integration tests
-        shell: powershell
-        run: ./Build.ps1 -Test
-      - name: Contract fixtures are in sync with the operation table
-        shell: powershell
-        run: |
-          & ./tests/Pulse.UnitTests/bin/Release/net10.0-windows/Pulse.UnitTests.exe --write-contracts
-          if ($LASTEXITCODE -ne 0) { throw 'Fixture writer failed' }
-          git diff --exit-code -- tests/contracts
-          if ($LASTEXITCODE -ne 0) { throw 'Generated contract fixtures differ from the checked-in files. Record intended changes in tests/contracts/README.md and commit the regenerated files.' }
-
-  # The WPF desktop is no longer released (the release build is the Tauri app below). Its published build is
-  # still smoke-tested until session 5 removes the C# sources; nothing from this job is a release artifact.
-  legacy-wpf-smoke:
-    runs-on: windows-latest
-    timeout-minutes: 30
-    needs: build-and-test
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
-        with:
-          global-json-file: global.json
-      - name: Publish the legacy WPF build (not released)
-        shell: powershell
-        run: ./Build.ps1 -PublishLegacy
-      - name: Legacy published-build smoke (startup, CLI, MCP, renders, install/uninstall)
-        shell: powershell
-        run: ./tests/Verify-Release.ps1
-      - name: Keep smoke evidence
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: legacy-wpf-smoke
-          path: artifacts/release-check-*/
-          if-no-files-found: warn
-          retention-days: 14
-
-  # Rust engine, CLI and MCP (phase 2). Pure-logic crates and the in-process contract suite run on Linux;
-  # Windows jobs cover the Win32 code, the live contract replay, parity with the C# host and the budget.
+  # Pure-logic crates, the in-process contract suite and the fixture drift check run on Linux; the Windows jobs
+  # cover the Win32 code, the live contract replay over the real pipe and the idle budget.
   rust-linux:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -81,6 +32,10 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Unit tests and in-process contract fixtures
         run: cargo test --workspace --locked
+      - name: Contract fixtures are in sync with the operation table
+        run: |
+          cargo run --locked -q -p pulse-conformance --bin pulse-fixtures -- --write
+          git diff --exit-code -- tests/contracts || { echo "::error::Generated contract fixtures differ from the checked-in files. Record intended changes in tests/contracts/README.md and commit the regenerated files."; exit 1; }
 
   rust-deny:
     runs-on: ubuntu-latest
@@ -156,7 +111,6 @@ jobs:
             target/x86_64-pc-windows-msvc/release/pulse-host.exe
             target/x86_64-pc-windows-msvc/release/pulse.exe
             target/x86_64-pc-windows-msvc/release/pulse-contracts.exe
-            target/x86_64-pc-windows-msvc/release/pulse-parity.exe
           retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -164,39 +118,6 @@ jobs:
           path: |
             target/aarch64-pc-windows-msvc/release/pulse-host.exe
             target/aarch64-pc-windows-msvc/release/pulse.exe
-          retention-days: 14
-
-  rust-parity:
-    runs-on: windows-latest
-    timeout-minutes: 30
-    needs: rust-windows
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
-        with:
-          global-json-file: global.json
-      - name: Build the C# host
-        shell: powershell
-        run: ./Build.ps1
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: rust-windows-x64
-          path: rust-bin
-      - name: C# and Rust hosts side by side
-        shell: pwsh
-        run: |
-          & rust-bin/pulse-parity.exe --host rust-bin/pulse-host.exe --csharp tests/Pulse.Tests/bin/Release/net10.0-windows/Pulse.Tests.exe --rounds 10 --out artifacts/parity
-          $code = $LASTEXITCODE
-          if (Test-Path artifacts/parity/parity-report.md) { Get-Content artifacts/parity/parity-report.md | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY }
-          if ($code -ne 0) { throw 'Parity check failed' }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: parity-report
-          path: artifacts/parity/
-          if-no-files-found: warn
           retention-days: 14
 
   rust-performance:
@@ -222,8 +143,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # Desktop app (phase 3). The frontend and its tests run on Linux against a recorded bridge; the app itself is
-  # built, launched and measured on Windows.
+  # Desktop app. The frontend and its tests run on Linux against a recorded bridge; the app itself is built,
+  # installed, launched and measured on Windows.
   app-frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -263,7 +184,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # Installers (phase 5): the per-user NSIS setup and the per-machine MSI are built, installed, upgraded from a seeded
+  # Installers: the per-user NSIS setup and the per-machine MSI are built, installed, upgraded from a seeded
   # 0.2.1 install and uninstalled silently; the smoke and performance test runs against the installed app. Binaries
   # and installers are signed only when signing secrets exist (docs/RELEASE.md); otherwise they are unsigned.
   app-windows:

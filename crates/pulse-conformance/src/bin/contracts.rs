@@ -1,8 +1,8 @@
 //! Live contract replay against a running Rust host (Windows): starts `pulse-host` on a temporary data
-//! directory and checks, over the real pipe, everything `tests/Pulse.Tests/HostContracts.cs` checks for the
-//! C# host: every operation against its fixture, the pipe-reachable error cases, MCP with and without a host,
-//! the pipe existing only while integrations are on (S4), the request read deadline (S4), quarantine of a
-//! damaged history file (B9) and bounded shutdown (B13). Also checks CLI exit codes and option handling (B16).
+//! directory and checks, over the real pipe: every operation against its fixture, the pipe-reachable error
+//! cases, MCP with and without a host, the pipe existing only while integrations are on, the request read
+//! deadline, quarantine of a damaged history file and bounded shutdown. Also checks CLI exit codes and option
+//! handling.
 //!
 //! Usage: pulse-contracts --host <pulse-host.exe> --cli <pulse.exe>
 
@@ -156,7 +156,7 @@ mod live {
         let (code, _, err) = cli(&cli_exe, &data, &["top", "--limt", "5"])?;
         check(
             code == 2 && err.contains("Unknown option '--limt'"),
-            format!("unknown option rejected (B16): {code} {err}"),
+            format!("unknown option rejected: {code} {err}"),
         )?;
         let (code, _, err) = cli(&cli_exe, &data, &["status"])?;
         check(
@@ -193,7 +193,7 @@ mod live {
     fn replay(suite: &Suite, cli_exe: &Path, data: &Path, host: &mut Host) -> R<()> {
         let (cli_exe, data) = (cli_exe.to_path_buf(), data.to_path_buf());
 
-        // B9: the damaged file is moved aside and a working history is started.
+        // The damaged file is moved aside and a working history is started.
         until(
             "damaged history quarantined",
             Duration::from_secs(20),
@@ -215,7 +215,7 @@ mod live {
             || std::fs::read_to_string(data.join("error.log")).is_ok_and(|t| t.contains("damaged")),
         )?;
 
-        // S4: no pipe while integrations are off.
+        // No pipe while integrations are off.
         let clock = Instant::now();
         check(!answers(), "pipe answered while integrations were off")?;
         check(
@@ -340,7 +340,7 @@ mod live {
             format!("arguments need permission: {code} {out}"),
         )?;
 
-        // S4: an idle client is dropped after the read deadline, not the full answer budget.
+        // An idle client is dropped after the read deadline, not the full answer budget.
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -365,7 +365,7 @@ mod live {
             || !answers(),
         )?;
 
-        // B13: shutdown completes within its bound.
+        // Shutdown completes within its bound.
         let clock = Instant::now();
         drop(host.child.stdin.take());
         let mut exited = None;
