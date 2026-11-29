@@ -1,0 +1,25 @@
+[package]
+name = "pulse-conformance"
+description = "Contract fixture validation, generation and live contract replay for Pulse hosts (test tooling, not shipped)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pulse-engine.workspace = true
+pulse-ipc.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+tokio.workspace = true
+
+[[bin]]
+name = "pulse-contracts"
+path = "src/bin/contracts.rs"
+
+[[bin]]
+name = "pulse-fixtures"
+path = "src/bin/fixtures.rs"
+
+[lints]
+workspace = true

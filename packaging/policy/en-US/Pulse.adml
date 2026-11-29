@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>Pulse</displayName>
+  <description>Policies for the Pulse system monitor.</description>
+  <resources>
+    <stringTable>
+      <string id="Pulse">Pulse</string>
+      <string id="SUPPORTED_Pulse_1_0">Pulse 1.0 and later</string>
+      <string id="DisableIntegrations">Turn off integrations (CLI and MCP)</string>
+      <string id="DisableIntegrations_Help">If you enable this policy, Pulse does not create its local named pipe, so the pulse command-line tool and MCP clients cannot read monitoring data. The Integrations switch in Settings is shown as managed by your organization.
+
+If you disable or do not configure this policy, people choose in Settings (off by default).</string>
+      <string id="DisableCommandLineAccess">Turn off command-line access</string>
+      <string id="DisableCommandLineAccess_Help">If you enable this policy, Pulse does not read other processes' command lines or working directories for integrations or project matching, and command lines shown in the inspector are always redacted. The related switches in Settings are shown as managed.
+
+If you disable or do not configure this policy, people choose in Settings (off by default).</string>
+      <string id="DisableUpdates">Turn off update checks</string>
+      <string id="DisableUpdates_Help">If you enable this policy, Pulse never checks GitHub Releases for updates and cannot install one. Use this when Pulse is deployed and updated with a software distribution system (for example the per-machine MSI).
+
+If you disable or do not configure this policy, people can turn update checks on or off in Settings (on by default).</string>
+      <string id="UpdateChannel">Set the update channel</string>
+      <string id="UpdateChannel_Help">If you enable this policy, Pulse uses the selected channel: Stable (releases only) or Beta (release candidates and releases). People cannot change it.
+
+If you disable or do not configure this policy, people choose the channel in Settings (Stable by default).</string>
+      <string id="ChannelStable">Stable</string>
+      <string id="ChannelBeta">Beta</string>
+      <string id="DisableAgentSessions">Turn off AI agent sessions</string>
+      <string id="DisableAgentSessions_Help">If you enable this policy, Pulse does not read the session folders of AI coding agents. The AI agents switch in Settings is shown as managed.
+
+If you disable or do not configure this policy, people choose in Settings (off by default).</string>
+      <string id="DisableContainers">Turn off containers</string>
+      <string id="DisableContainers_Help">If you enable this policy, Pulse does not contact Docker. The Containers switch in Settings is shown as managed.
+
+If you disable or do not configure this policy, people choose in Settings (off by default).</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="UpdateChannel">
+        <dropdownList refId="UpdateChannelEnum" defaultItem="0">Channel</dropdownList>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

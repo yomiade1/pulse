@@ -1,0 +1,21 @@
+{
+  "$comment": "stdio MCP server cases. Each request is one line on stdin; 'expect' describes the reply line. host 'none' cases need no Pulse host; 'running' cases need a host with integrations on; 'absent' cases need no host listening.",
+  "protocolVersions": ["2025-06-18", "2025-03-26", "2024-11-05"],
+  "errorCodes": { "-32700": "parse error or request over 64 KiB", "-32601": "method not found", "-32602": "invalid params: unknown tool, CLI-only operation, missing params or host invalid_request" },
+  "cases": [
+    { "name": "initialize negotiates a supported version", "host": "none", "request": { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-03-26" } }, "expect": { "result": { "protocolVersion": "2025-03-26", "serverInfo.name": "pulse-windows" } } },
+    { "name": "initialize falls back to the newest version", "host": "none", "request": { "jsonrpc": "2.0", "id": "a", "method": "initialize", "params": { "protocolVersion": "1999-01-01" } }, "expect": { "result": { "protocolVersion": "2025-06-18" } } },
+    { "name": "ping", "host": "none", "request": { "jsonrpc": "2.0", "id": 2, "method": "ping" }, "expect": { "result": {} } },
+    { "name": "tools/list", "host": "none", "request": { "jsonrpc": "2.0", "id": 3, "method": "tools/list" }, "expect": { "resultFile": "tools-list.json" } },
+    { "name": "notification gets no reply", "host": "none", "request": { "jsonrpc": "2.0", "method": "notifications/initialized" }, "expect": { "noReply": true } },
+    { "name": "unknown method", "host": "none", "request": { "jsonrpc": "2.0", "id": 4, "method": "resources/list" }, "expect": { "error": -32601 } },
+    { "name": "not JSON-RPC 2.0", "host": "none", "request": { "jsonrpc": "1.0", "id": 5, "method": "ping" }, "expect": { "error": -32602, "id": null }, "$comment": "The id is read only after the envelope is accepted, so this reply carries a null id." },
+    { "name": "unknown tool", "host": "none", "request": { "jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": { "name": "reboot" } }, "expect": { "error": -32602 } },
+    { "name": "CLI-only operation is not a tool", "host": "none", "request": { "jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": { "name": "can-quit", "arguments": { "pid": 1, "created": "1" } } }, "expect": { "error": -32602 } },
+    { "name": "tools/call without params", "host": "none", "request": { "jsonrpc": "2.0", "id": 8, "method": "tools/call" }, "expect": { "error": -32602 } },
+    { "name": "malformed line", "host": "none", "raw": "{\"jsonrpc\":", "expect": { "error": -32700, "id": null } },
+    { "name": "status through the host", "host": "running", "request": { "jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": { "name": "status" } }, "expect": { "isError": false, "textIsDataOf": "status" } },
+    { "name": "host argument validation becomes invalid params", "host": "running", "request": { "jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": { "name": "top", "arguments": { "bad": true } } }, "expect": { "error": -32602 } },
+    { "name": "no host (or integrations off) is a tool error, not a protocol error", "host": "absent", "request": { "jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": { "name": "status" } }, "expect": { "isError": true, "textStartsWith": "Cannot query Pulse:" } }
+  ]
+}

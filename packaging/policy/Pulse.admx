@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Administrative template for Pulse. Copy Pulse.admx to %SystemRoot%\PolicyDefinitions (or the central store)
+     and en-US\Pulse.adml to the en-US subfolder. Values are written to Software\Policies\Pulse in HKLM (Computer
+     Configuration) or HKCU (User Configuration); a computer value wins over a user value. -->
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="pulse" namespace="Pulse.Policies.Pulse" />
+    <using prefix="windows" namespace="Microsoft.Policies.Windows" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_Pulse_1_0" displayName="$(string.SUPPORTED_Pulse_1_0)" />
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="Pulse" displayName="$(string.Pulse)" />
+  </categories>
+  <policies>
+    <policy name="DisableIntegrations" class="Both" displayName="$(string.DisableIntegrations)" explainText="$(string.DisableIntegrations_Help)" key="Software\Policies\Pulse" valueName="DisableIntegrations">
+      <parentCategory ref="Pulse" />
+      <supportedOn ref="SUPPORTED_Pulse_1_0" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableCommandLineAccess" class="Both" displayName="$(string.DisableCommandLineAccess)" explainText="$(string.DisableCommandLineAccess_Help)" key="Software\Policies\Pulse" valueName="DisableCommandLineAccess">
+      <parentCategory ref="Pulse" />
+      <supportedOn ref="SUPPORTED_Pulse_1_0" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableUpdates" class="Both" displayName="$(string.DisableUpdates)" explainText="$(string.DisableUpdates_Help)" key="Software\Policies\Pulse" valueName="DisableUpdates">
+      <parentCategory ref="Pulse" />
+      <supportedOn ref="SUPPORTED_Pulse_1_0" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="UpdateChannel" class="Both" displayName="$(string.UpdateChannel)" explainText="$(string.UpdateChannel_Help)" key="Software\Policies\Pulse" presentation="$(presentation.UpdateChannel)">
+      <parentCategory ref="Pulse" />
+      <supportedOn ref="SUPPORTED_Pulse_1_0" />
+      <elements>
+        <enum id="UpdateChannelEnum" valueName="UpdateChannel" required="true">
+          <item displayName="$(string.ChannelStable)"><value><string>stable</string></value></item>
+          <item displayName="$(string.ChannelBeta)"><value><string>beta</string></value></item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="DisableAgentSessions" class="Both" displayName="$(string.DisableAgentSessions)" explainText="$(string.DisableAgentSessions_Help)" key="Software\Policies\Pulse" valueName="DisableAgentSessions">
+      <parentCategory ref="Pulse" />
+      <supportedOn ref="SUPPORTED_Pulse_1_0" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableContainers" class="Both" displayName="$(string.DisableContainers)" explainText="$(string.DisableContainers_Help)" key="Software\Policies\Pulse" valueName="DisableContainers">
+      <parentCategory ref="Pulse" />
+      <supportedOn ref="SUPPORTED_Pulse_1_0" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+  </policies>
+</policyDefinitions>

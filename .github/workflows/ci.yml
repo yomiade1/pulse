@@ -7,15 +7,324 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch supersedes a running check of an older one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Actions are pinned by commit SHA; the comment names the release the SHA belongs to.
 jobs:
-  build-and-test:
+  # Pure-logic crates, the in-process contract suite and the fixture drift check run on Linux; the Windows jobs
+  # cover the Win32 code, the live contract replay over the real pipe and the idle budget.
+  rust-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain (rust-toolchain.toml)
+        run: rustup toolchain install 1.97.0 --profile minimal --component clippy --component rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Unit tests and in-process contract fixtures
+        run: cargo test --workspace --locked
+      - name: Contract fixtures are in sync with the operation table
+        run: |
+          cargo run --locked -q -p pulse-conformance --bin pulse-fixtures -- --write
+          git diff --exit-code -- tests/contracts || { echo "::error::Generated contract fixtures differ from the checked-in files. Record intended changes in tests/contracts/README.md and commit the regenerated files."; exit 1; }
+      - name: Release tooling tests (updater manifest)
+        working-directory: packaging/release
+        run: python3 -m unittest test_make_manifest
+
+  rust-deny:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Licenses, advisories, bans and sources
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check
+
+  rust-windows:
     runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain (rust-toolchain.toml) with the ARM64 target
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal --component clippy --component rustfmt --target x86_64-pc-windows-msvc --target aarch64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'rustup failed' }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: crates/pulse-app/ui/package-lock.json
+      - name: Build the app frontend (embedded by pulse-app)
+        working-directory: crates/pulse-app/ui
+        run: |
+          npm ci
+          npm run build
+      - name: Clippy (including Win32 code)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Unit tests on Windows
+        run: cargo test --workspace --locked
+      - name: Build release x64
+        run: cargo build --release --locked --target x86_64-pc-windows-msvc -p pulse-host -p pulse-cli -p pulse-conformance
+      - name: Build release ARM64 (build only; no ARM64 runner)
+        run: cargo build --release --locked --target aarch64-pc-windows-msvc -p pulse-host -p pulse-cli
+      - name: Live contract replay against the Rust host
+        shell: pwsh
+        run: |
+          $bin = 'target/x86_64-pc-windows-msvc/release'
+          & "$bin/pulse-contracts.exe" --host "$bin/pulse-host.exe" --cli "$bin/pulse.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Contract replay failed' }
+      - name: CLI output modes and PowerShell completion
+        shell: pwsh
+        run: |
+          $cli = 'target/x86_64-pc-windows-msvc/release/pulse.exe'
+          Invoke-Expression (& $cli completion powershell | Out-String)
+          $r = TabExpansion2 -inputScript 'pulse por' -cursorColumn 9
+          if ($r.CompletionMatches.CompletionText -notcontains 'ports') { throw "completion of commands failed: $($r.CompletionMatches.CompletionText -join ', ')" }
+          $r = TabExpansion2 -inputScript 'pulse ports --li' -cursorColumn 16
+          if ($r.CompletionMatches.CompletionText -notcontains '--limit') { throw "completion of options failed: $($r.CompletionMatches.CompletionText -join ', ')" }
+          # Redirected output stays the JSON line (here an unreachable host: exit 3, nothing on stdout).
+          $out = & $cli version --json
+          if ($out -notlike 'Pulse Windows *; IPC v2') { throw "version output changed: $out" }
+          'PowerShell completion completes commands and options.' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+      - name: Binary sizes
+        shell: pwsh
+        run: |
+          $rows = foreach ($t in 'x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc') { foreach ($b in 'pulse-host.exe', 'pulse.exe') { $f = Get-Item "target/$t/release/$b"; "| $t | $b | $([math]::Round($f.Length / 1KB)) KiB |" } }
+          @('## Rust binaries', '', '| Target | Binary | Size |', '|---|---|---|') + $rows -join "`n" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-windows-x64
+          path: |
+            target/x86_64-pc-windows-msvc/release/pulse-host.exe
+            target/x86_64-pc-windows-msvc/release/pulse.exe
+            target/x86_64-pc-windows-msvc/release/pulse-contracts.exe
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-windows-arm64
+          path: |
+            target/aarch64-pc-windows-msvc/release/pulse-host.exe
+            target/aarch64-pc-windows-msvc/release/pulse.exe
+          retention-days: 14
+
+  rust-performance:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    needs: rust-windows
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rust-windows-x64
+          path: rust-bin
+      - name: Hidden host for 60 s (target under 0.5% CPU and 40 MB private memory)
+        shell: pwsh
+        run: ./tests/perf/Measure-RustHost.ps1 -HostExe rust-bin/pulse-host.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: perf-report
+          path: perf-report.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  # Desktop app. The frontend and its tests run on Linux against a recorded bridge; the app itself is built,
+  # installed, launched and measured on Windows.
+  app-frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: crates/pulse-app/ui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: crates/pulse-app/ui/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Dependency audit
+        run: npm audit --audit-level=moderate
+      - name: Type check (svelte-check, warnings fail)
+        run: npm run check
+      - name: Unit tests (formatting, scales, table logic, colour contrast)
+        run: npm test
+      - name: Production build
+        run: npm run build
+      - name: Playwright browser
+        run: npx playwright install --with-deps chromium
+      - name: Screenshots, axe and keyboard walkthroughs against the recorded bridge
+        run: npx playwright test
+      - name: Website checks (marketing/verify.cjs)
+        run: node ../../../marketing/verify.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: app-frontend-report
+          path: |
+            crates/pulse-app/ui/playwright-report/
+            crates/pulse-app/ui/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Installers: the per-user NSIS setup and the per-machine MSI are built, installed, upgraded from a seeded
+  # 0.2.1 install and uninstalled silently; the smoke and performance test runs against the installed app. Binaries
+  # and installers are signed only when signing secrets exist (docs/RELEASE.md); otherwise they are unsigned.
+  app-windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      HAS_AZURE_SIGNING: ${{ secrets.AZURE_CLIENT_SECRET != '' }}
+      HAS_PFX_SIGNING: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain (rust-toolchain.toml)
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'rustup failed' }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: app-x64
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: crates/pulse-app/ui/package-lock.json
+      - name: Signing setup (only with signing secrets)
+        if: env.HAS_AZURE_SIGNING == 'true' || env.HAS_PFX_SIGNING == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+        run: ./packaging/sign/Setup-Signing.ps1
+      - name: Build installers (x64)
+        shell: pwsh
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: ./packaging/Build-Installers.ps1 -Target x86_64-pc-windows-msvc -Out artifacts/installers
+      - name: Install, migrate from 0.2.1, smoke, reinstall and uninstall (NSIS and MSI)
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem artifacts/installers -Filter '*-setup.exe' | Select-Object -First 1
+          $msi = Get-ChildItem artifacts/installers -Filter '*.msi' | Select-Object -First 1
+          ./tests/installer/Test-Installers.ps1 -Setup $setup.FullName -Msi $msi.FullName -Out artifacts/installer-test -Seconds 60
+          $code = $?
+          foreach ($f in 'artifacts/installer-test/summary.md', 'artifacts/installer-test/smoke/summary.md') { if (Test-Path $f) { Get-Content $f | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY } }
+          if (-not $code) { throw 'Installer test failed' }
+      - name: Sizes
+        if: always()
+        shell: pwsh
+        run: |
+          '## Installers (x64)', '', '| File | Size |', '|---|---|' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          Get-ChildItem artifacts/installers -File -ErrorAction SilentlyContinue | ForEach-Object { "| $($_.Name) | $([math]::Round($_.Length / 1KB)) KiB |" } | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: installer-test
+          path: artifacts/installer-test/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Pulse-Windows-x64
+          path: artifacts/installers/
+          retention-days: 14
+
+  app-windows-arm64:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      HAS_AZURE_SIGNING: ${{ secrets.AZURE_CLIENT_SECRET != '' }}
+      HAS_PFX_SIGNING: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain (rust-toolchain.toml) with the ARM64 target
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.97.0 --profile minimal --target aarch64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'rustup failed' }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: app-arm64
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: crates/pulse-app/ui/package-lock.json
+      - name: Signing setup (only with signing secrets)
+        if: env.HAS_AZURE_SIGNING == 'true' || env.HAS_PFX_SIGNING == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+        run: ./packaging/sign/Setup-Signing.ps1
+      - name: Build installers (ARM64, build only; no ARM64 runner)
+        shell: pwsh
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: ./packaging/Build-Installers.ps1 -Target aarch64-pc-windows-msvc -Out artifacts/installers
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Pulse-Windows-arm64
+          path: artifacts/installers/
+          retention-days: 14
+
+  # CycloneDX bills of materials for the Rust workspace and the frontend's npm dependencies.
+  sbom:
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          global-json-file: global.json
-      - name: Build and run native integration tests
-        shell: powershell
-        run: ./Build.ps1 -Test
+          persist-credentials: false
+      - name: Toolchain (rust-toolchain.toml)
+        run: rustup toolchain install 1.97.0 --profile minimal
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: crates/pulse-app/ui/package-lock.json
+      - name: SBOMs (CycloneDX JSON)
+        run: ./packaging/sbom.sh artifacts/sbom
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: artifacts/sbom/
+          retention-days: 30

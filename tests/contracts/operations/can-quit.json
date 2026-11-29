@@ -1,0 +1,59 @@
+{
+  "operation": "can-quit",
+  "title": "Assess process action",
+  "description": "Assess whether an exact process instance may be closed interactively. Never terminates anything.",
+  "mcp": false,
+  "arguments": [
+    {
+      "name": "pid",
+      "type": "integer",
+      "description": "Process ID",
+      "required": true,
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    {
+      "name": "created",
+      "type": "string",
+      "description": "UTC creation ticks as a decimal string (the Created value from processes) to preserve exact 64-bit process identity",
+      "required": true,
+      "pattern": "^[0-9]{1,19}$"
+    }
+  ],
+  "data": {
+    "type": "object",
+    "properties": {
+      "Pid": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "Created": {
+        "$ref": "../defs.schema.json#/$defs/Ticks"
+      },
+      "Verdict": {
+        "enum": [
+          "blocked",
+          "human_review"
+        ]
+      },
+      "Reasons": {
+        "$ref": "../defs.schema.json#/$defs/Strings"
+      },
+      "GracefulAvailable": {
+        "type": "boolean"
+      },
+      "ForceAvailable": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "Pid",
+      "Created",
+      "Verdict",
+      "Reasons",
+      "GracefulAvailable",
+      "ForceAvailable"
+    ],
+    "additionalProperties": false
+  }
+}

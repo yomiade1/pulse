@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+PackageIdentifier: Pulse.Pulse
+PackageVersion: 1.0.0-rc.1
+PackageLocale: en-US
+Publisher: Pulse
+PublisherUrl: https://github.com/yomiade1/pulse
+PackageName: Pulse
+PackageUrl: https://github.com/yomiade1/pulse
+License: Proprietary
+ShortDescription: Local system monitor for Windows with a CLI and MCP server.
+Description: Pulse shows CPU, memory, GPU, storage, network, ports, projects, containers and AI agent sessions on this PC, with alerts and history. Everything stays on the machine.
+Tags:
+  - monitor
+  - system-monitor
+  - developer-tools
+  - ports
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "envelope.schema.json",
+  "title": "IPC reply envelope (protocol 2)",
+  "$comment": "One UTF-8 JSON line per reply. A success has Data and a null Error; a failure has a null Data and an Error whose Code is listed in errors.json.",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "Version": { "const": 2 },
+        "Operation": { "type": "string" },
+        "Data": { "type": ["object", "array"] },
+        "Error": { "type": "null" }
+      },
+      "required": ["Version", "Operation", "Data", "Error"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "Version": { "const": 2 },
+        "Operation": { "type": "string", "description": "The requested operation, or an empty string when the request could not be read" },
+        "Data": { "type": "null" },
+        "Error": {
+          "type": "object",
+          "properties": {
+            "Code": { "enum": ["version_mismatch", "disabled", "unknown_operation", "invalid_request", "warming_up", "unavailable", "capacity", "source_failed", "internal_error"] },
+            "Message": { "type": "string" }
+          },
+          "required": ["Code", "Message"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["Version", "Operation", "Data", "Error"],
+      "additionalProperties": false
+    }
+  ]
+}

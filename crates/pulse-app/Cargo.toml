@@ -1,0 +1,39 @@
+[package]
+name = "pulse-app"
+description = "Pulse desktop app: the engine in-process with a Tauri 2 window, tray icon and flyout"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.92"
+publish.workspace = true
+
+[[bin]]
+name = "pulse-app"
+path = "src/main.rs"
+
+[dependencies]
+pulse-engine.workspace = true
+pulse-ipc.workspace = true
+serde = { workspace = true, features = ["rc"] }
+serde_json.workspace = true
+
+# The window, tray and webview exist only on Windows. On other platforms the binary only reports that it is
+# Windows-only, so `cargo test --workspace` on Linux needs no WebKitGTK and still runs the portable logic.
+[target.'cfg(windows)'.dependencies]
+tauri = { version = "2.13.0", features = ["tray-icon", "image-ico", "custom-protocol"] }
+tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-updater = "2.14.1"
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+
+[target.'cfg(windows)'.dependencies.windows]
+workspace = true
+features = ["Data_Xml_Dom", "Foundation", "UI_Notifications", "Win32_Foundation", "Win32_System_Com", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"]
+
+[build-dependencies]
+tauri-build = "2.8.0"
+
+[dev-dependencies]
+pulse-conformance = { path = "../pulse-conformance" }
+
+[lints]
+workspace = true

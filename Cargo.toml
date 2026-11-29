@@ -1,0 +1,33 @@
+[workspace]
+resolver = "3"
+members = ["crates/pulse-engine", "crates/pulse-ipc", "crates/pulse-host", "crates/pulse-cli", "crates/pulse-conformance", "crates/pulse-app"]
+
+[workspace.package]
+version = "1.0.0-rc.1"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+
+[workspace.dependencies]
+pulse-engine = { path = "crates/pulse-engine" }
+pulse-ipc = { path = "crates/pulse-ipc" }
+serde = { version = "1.0.219", features = ["derive"] }
+serde_json = { version = "1.0.140", features = ["preserve_order", "raw_value"] }
+uuid = { version = "1.17.0", features = ["v4", "serde"] }
+regex = { version = "1.11.1", default-features = false, features = ["std", "perf", "unicode-perl", "unicode-case"] }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+tokio = { version = "1.46.0", default-features = false, features = ["rt", "rt-multi-thread", "net", "time", "io-util", "macros", "sync"] }
+windows = { version = "0.61.3" }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "unwind"

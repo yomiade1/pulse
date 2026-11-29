@@ -1,0 +1,19 @@
+[package]
+name = "pulse-cli"
+description = "Pulse command-line client and stdio MCP server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "pulse"
+path = "src/main.rs"
+
+[dependencies]
+pulse-engine.workspace = true
+pulse-ipc.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

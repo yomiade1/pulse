@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pulse additions to the Tauri MSI (per-machine; silent: msiexec /i Pulse.msi /qn ALLUSERS=1).
+
+     PulseMachineInstall records the install folder in HKLM\Software\Pulse\InstallDir; the app uses it to know it
+     was installed (for the 0.2.1 migration and Windows notifications).
+
+     On uninstall (not on upgrade), PulseRemoveRunValue removes the sign-in entry (HKCU Run value "PulseWindows") of
+     the person running the uninstall when it starts pulse-app.exe. It runs impersonated, before the elevated part of
+     the uninstall, so it sees that person's registry hive. Other people's sign-in entries point at a file that no
+     longer exists and do nothing. Data (%LOCALAPPDATA%\PulseWindows) is kept. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <ComponentGroup Id="PulseMachineInstall">
+      <Component Id="PulseInstallDirValue" Directory="INSTALLDIR" Guid="3f6f3c55-1a7b-4c58-9b2b-6a6d1e0b9a21">
+        <RegistryKey Root="HKLM" Key="Software\Pulse">
+          <RegistryValue Name="InstallDir" Type="string" Value="[INSTALLDIR]" KeyPath="yes" />
+        </RegistryKey>
+      </Component>
+    </ComponentGroup>
+    <CustomAction Id="PulseRemoveRunValue" Directory="INSTALLDIR" Execute="immediate" Impersonate="yes" Return="ignore"
+      ExeCommand='"[SystemFolder]cmd.exe" /d /c "("[SystemFolder]reg.exe" query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v PulseWindows | "[SystemFolder]findstr.exe" /i /l pulse-app.exe) &amp;&amp; "[SystemFolder]reg.exe" delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v PulseWindows /f"' />
+    <InstallExecuteSequence>
+      <Custom Action="PulseRemoveRunValue" Before="InstallInitialize">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>
