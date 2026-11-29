@@ -148,6 +148,7 @@ Wait-Until { -not (Test-Path $app) } 60 'program files removed' | Out-Null
 Expect (-not (Test-Path $link)) 'Start menu shortcut removed'
 Expect ($null -eq (Run-Value)) 'sign-in Run value removed'
 Expect ($null -eq (Get-ItemProperty -LiteralPath $uninstallKey -ErrorAction SilentlyContinue)) 'uninstall entry removed'
+Expect (-not (Test-Path 'HKCU:\Software\Pulse\Pulse')) 'remembered per-user install folder removed (a later MSI defaults to Program Files)'
 Expect ((Test-Path (Join-Path $data 'settings.json')) -and (Test-Path $db)) 'data root kept (settings and history)'
 
 # ---- 7. per-machine MSI ----

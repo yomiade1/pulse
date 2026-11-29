@@ -6,7 +6,8 @@
 ; per-machine MSI; see crates/pulse-app/src/legacy.rs. The data root %LOCALAPPDATA%\PulseWindows is never touched
 ; by installing or upgrading.
 ;
-; Uninstall: removes the sign-in entry (Run value "PulseWindows") when it starts this installation. With the
+; Uninstall: removes the sign-in entry (Run value "PulseWindows") when it starts this installation, and the
+; remembered install folder (so a later per-machine MSI defaults to Program Files). With the
 ; uninstaller's "Delete the application data" choice (or /DELETEAPPDATA), also removes the data root.
 
 !macro NSIS_HOOK_PREINSTALL
@@ -28,6 +29,11 @@
     ${If} $1 == '"$INSTDIR\'
       DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "PulseWindows"
     ${EndIf}
+    ; The bundler keeps the install folder in HKCU\Software\Pulse\Pulse unless app data is deleted. The per-machine
+    ; MSI reads that same value as its default folder, so a leftover would put a later MSI install in this user's
+    ; profile instead of Program Files. Policy keys (Software\Policies\Pulse) are elsewhere and untouched.
+    DeleteRegKey HKCU "Software\Pulse\Pulse"
+    DeleteRegKey /ifempty HKCU "Software\Pulse"
   ${EndIf}
   ${If} $DeleteAppDataCheckboxState = 1
   ${AndIf} $UpdateMode <> 1
