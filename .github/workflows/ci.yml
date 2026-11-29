@@ -36,6 +36,9 @@ jobs:
         run: |
           cargo run --locked -q -p pulse-conformance --bin pulse-fixtures -- --write
           git diff --exit-code -- tests/contracts || { echo "::error::Generated contract fixtures differ from the checked-in files. Record intended changes in tests/contracts/README.md and commit the regenerated files."; exit 1; }
+      - name: Release tooling tests (updater manifest)
+        working-directory: packaging/release
+        run: python3 -m unittest test_make_manifest
 
   rust-deny:
     runs-on: ubuntu-latest

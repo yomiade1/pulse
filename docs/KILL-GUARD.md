@@ -1,8 +1,8 @@
 # Process action guard
 
-Pulse can ask a process to close (graceful) or terminate it (force). Both go through the same guard. The rules live in `Actions.Evaluate` (pure) and `Actions.Precheck`; `Actions.Observe` gathers the facts on Windows. Any host that offers process actions, including the Rust engine, must give the same verdict and the same reasons, in the same order, for the same facts.
+Pulse can ask a process to close (graceful) or terminate it (force). Both go through the same guard. The rules live in `guard::evaluate` and `guard::precheck` (`crates/pulse-engine/src/guard.rs`, pure); `platform::windows::guard` gathers the facts on Windows. Any host that offers process actions must give the same verdict and the same reasons, in the same order, for the same facts; the `can-quit` contract fixture fixes the reply shape.
 
-Tests: `tests/Pulse.UnitTests/KillGuardTests.cs` (each rule alone, all rules together, confirmation rules) and `tests/Pulse.Tests/Program.cs` (live: self is blocked, a disposable same-user child is offered and can be force-ended only with its exact name, reused identity is refused).
+Tests: `guard::tests` (each rule alone, all rules together, the confirmation rules) and the live contract replay `pulse-contracts` on Windows (the requesting process's ancestry is blocked).
 
 ## Assessment rules
 
@@ -30,20 +30,20 @@ Offered actions: `ForceAvailable` is true only when not blocked; `GracefulAvaila
 
 ## Execution rules
 
-`Actions.Execute` runs these before it touches any process, then re-assesses the live instance and refuses if the verdict is `blocked`.
+`Engine::execute` runs these before it touches any process, then re-assesses the live instance and refuses if the verdict is `blocked`.
 
 | # | Rule | Refusal message |
 |---|---|---|
 | 8 | Human confirmation is mandatory for every action; there is no non-interactive bypass | `Human confirmation is required; noninteractive bypass is not supported` |
 | 9 | Force needs the exact process name typed by the person (ordinal, case-sensitive, no trimming) | `Type the exact process name to confirm force termination` |
 
-Force ends only the verified instance, never its descendants. Each attempt and result is appended to `action-audit.jsonl` in the data directory (rotated at 1 MiB; not tamper-evident, see S6).
+Force ends only the verified instance, never its descendants. Each attempt and result is appended to `action-audit.jsonl` in the data directory (rotated at 1 MiB; it is a plain local log, not tamper-evident).
 
 ## Not exposed to integrations
 
 `can-quit` (assessment only) is a CLI operation and is not an MCP tool. No IPC, CLI or MCP operation can execute an action; only the desktop can, after confirmation.
 
-## Ending a process tree (1.0, desktop only)
+## Ending a process tree (desktop only)
 
 The inspector offers **End process tree…** for a process that has descendants. Parent links come from each process's recorded parent PID and are kept only when the parent is in the same snapshot and was created no later than the child (a reused PID names a newer process, so it cannot be the parent). Rules, in order (`tree::plan`, `Engine::execute_tree`):
 

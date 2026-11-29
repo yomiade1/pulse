@@ -120,7 +120,7 @@ pub struct Bootstrap {
     pub startup: crate::startup::StartupState,
     pub close_hint_shown: bool,
     pub view: Option<String>,
-    /// The confirmation style for ending a process ("typed" or "two-step"); see `docs/APP.md`.
+    /// The confirmation style for ending a process ("typed" or "two-step"); see `docs/ARCHITECTURE.md`.
     pub confirm_style: &'static str,
     /// Settings fixed by administrative policy.
     pub policy: PolicyView,
