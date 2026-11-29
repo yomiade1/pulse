@@ -52,11 +52,18 @@ pub fn generate(root: &Path) -> Result<Vec<Generated>, String> {
     Ok(files)
 }
 
-/// Files whose contents differ from what [`generate`] produces (missing files included).
+/// Files whose contents differ from what [`generate`] produces (missing files included). Line endings are
+/// compared as LF, so a Windows checkout with CRLF endings is not reported as drift.
 pub fn drift(root: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(generate(root)?
         .into_iter()
-        .filter(|g| std::fs::read_to_string(&g.path).ok().as_deref() != Some(g.contents.as_str()))
+        .filter(|g| {
+            std::fs::read_to_string(&g.path)
+                .map(|text| text.replace("\r\n", "\n"))
+                .ok()
+                .as_deref()
+                != Some(g.contents.as_str())
+        })
         .map(|g| g.path)
         .collect())
 }
