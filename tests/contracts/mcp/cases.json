@@ -16,6 +16,6 @@
     { "name": "malformed line", "host": "none", "raw": "{\"jsonrpc\":", "expect": { "error": -32700, "id": null } },
     { "name": "status through the host", "host": "running", "request": { "jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": { "name": "status" } }, "expect": { "isError": false, "textIsDataOf": "status" } },
     { "name": "host argument validation becomes invalid params", "host": "running", "request": { "jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": { "name": "top", "arguments": { "bad": true } } }, "expect": { "error": -32602 } },
-    { "name": "no host (or integrations off) is a tool error, not a protocol error", "host": "absent", "request": { "jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": { "name": "status" } }, "expect": { "isError": true, "textStartsWith": "Cannot query Pulse Desktop" } }
+    { "name": "no host (or integrations off) is a tool error, not a protocol error", "host": "absent", "request": { "jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": { "name": "status" } }, "expect": { "isError": true, "textStartsWith": "Cannot query Pulse:" } }
   ]
 }

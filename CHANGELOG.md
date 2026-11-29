@@ -23,8 +23,14 @@ The first release candidate of Pulse 1.0: a new desktop app, a faster engine, in
 - Command lines returned to the CLI and MCP have obvious secrets replaced by `[redacted]` (turn off **Hide secrets in command lines** to see them in full), and every read is logged.
 - Text from other programs is cleaned of control characters and capped in length, and MCP tools mark it as untrusted.
 - The local pipe exists only while command line and MCP access is on.
+- The `agents` MCP tool description now explains the running, idle, not running and unknown states.
+- When Pulse cannot be reached, the CLI and MCP now say to start Pulse and turn on **Command line and MCP access**.
 - App CPU no longer goes blank when one of the app's processes has just started.
 - A damaged settings file or history database is recovered automatically, and Pulse tells you what happened.
+
+### Fixed
+
+- The quick view's charts drew as solid black shapes instead of tinted lines.
 
 ### Removed
 

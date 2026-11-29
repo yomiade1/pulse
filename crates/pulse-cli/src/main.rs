@@ -29,7 +29,8 @@ Commands:
 Output: a readable table on a terminal; the JSON reply when piped or redirected, or with --json.
 Options: --watch (refresh every 2 s), --csv (top/processes/ports), --json, --mcp (stdio MCP server)
 Values can be given as --name VALUE or --name=VALUE (use the second form for values starting with --).
-Start Pulse and enable local integrations in Settings first. --arguments needs separate permission.",
+Start Pulse and turn on Command line and MCP access in Settings first.
+--arguments also needs Include process command lines.",
         pulse_engine::VERSION,
         pulse_engine::PROTOCOL
     )
@@ -132,7 +133,9 @@ fn run(args: &[String]) -> i32 {
         let line = match pulse_ipc::pipe::query(spec.name, arguments.as_ref()) {
             Ok(l) => l,
             Err(e) => {
-                eprintln!("Cannot query Pulse: {e}. Start Desktop and enable integrations.");
+                eprintln!(
+                    "Cannot query Pulse: {e}. Start Pulse and turn on Command line and MCP access in Settings."
+                );
                 return 3;
             }
         };
@@ -140,7 +143,7 @@ fn run(args: &[String]) -> i32 {
             Ok(v) => v,
             Err(e) => {
                 eprintln!(
-                    "Cannot query Pulse: invalid reply ({e}). Start Desktop and enable integrations."
+                    "Cannot query Pulse: invalid reply ({e}). Start Pulse and turn on Command line and MCP access in Settings."
                 );
                 return 3;
             }
