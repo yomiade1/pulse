@@ -85,7 +85,7 @@
         "type": "boolean"
       },
       "Volumes": {
-        "description": "Every fixed volume (added in 0.3.0, B18). Optional: the 0.2.1 host omits it. The system volume is also reported as DiskFree/DiskTotal.",
+        "description": "Every fixed volume (added in 0.3.0). Optional: the 0.2.1 host omits it. The system volume is also reported as DiskFree/DiskTotal.",
         "type": "array",
         "items": {
           "type": "object",
@@ -137,7 +137,7 @@
         }
       },
       "Adapters": {
-        "description": "Network adapters that are up, with classification (added in 0.3.0, B18). Optional: the 0.2.1 host omits it. Only Included adapters count toward Download/Upload.",
+        "description": "Network adapters that are up, with classification (added in 0.3.0). Optional: the 0.2.1 host omits it. Only Included adapters count toward Download/Upload.",
         "type": "array",
         "items": {
           "type": "object",

@@ -104,7 +104,7 @@
             },
             "CpuPartialSeconds": {
               "type": "number",
-              "description": "Part of CpuObservedSeconds where some member processes had no reading (added in 0.2.1, B3)"
+              "description": "Part of CpuObservedSeconds where some member processes had no reading (added in 0.2.1)"
             }
           },
           "required": [

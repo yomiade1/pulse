@@ -50,8 +50,8 @@
         "PrivateBytes": { "type": ["integer", "null"] },
         "Processes": { "$ref": "#/$defs/Count" },
         "MemoryUnavailable": { "$ref": "#/$defs/Count" },
-        "CpuUnavailable": { "$ref": "#/$defs/Count", "description": "Members without a CPU reading (added in 0.2.1, B3)" },
-        "CpuPartial": { "type": "boolean", "description": "Cpu is a lower bound because CpuUnavailable > 0 (added in 0.2.1, B3)" }
+        "CpuUnavailable": { "$ref": "#/$defs/Count", "description": "Members without a CPU reading (added in 0.2.1)" },
+        "CpuPartial": { "type": "boolean", "description": "Cpu is a lower bound because CpuUnavailable > 0 (added in 0.2.1)" }
       },
       "required": ["Identity", "Name", "Cpu", "PrivateBytes", "Processes", "MemoryUnavailable", "CpuUnavailable", "CpuPartial"],
       "additionalProperties": false
