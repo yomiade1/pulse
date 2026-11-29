@@ -42,7 +42,8 @@ async function shoot(browser, { file, view, theme = 'light', width = 1440, heigh
   if (prepare) await prepare(page);
   await page.evaluate(() => document.fonts.ready);
   await page.mouse.move(width - 1, height - 1);
-  await page.screenshot({ path: join(here, 'assets', file) });
+  const target = flyout ? page.locator('.flyout') : page;
+  await target.screenshot({ path: join(here, 'assets', file) });
   await page.close();
   console.log(`assets/${file}`);
 }
@@ -68,6 +69,7 @@ try {
     await shoot(browser, { file: 'pulse-ports.png', view: 'ports', theme: 'dark', width: 1280, height: 800 });
     await shoot(browser, { file: 'pulse-agents.png', view: 'agents', width: 1280, height: 800, prepare: turnOnAgents });
     await shoot(browser, { file: 'pulse-history.png', view: 'history', width: 1280, height: 800 });
+    await shoot(browser, { file: 'pulse-flyout.png', flyout: true, width: 360, height: 460 });
   } finally {
     await browser.close();
   }
