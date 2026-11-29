@@ -164,3 +164,18 @@ test('the flyout reports its height before it is shown', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect.poll(() => page.evaluate(() => window.__pulseMock.calls.filter((c) => c.cmd === 'hide_flyout').length)).toBe(1);
 });
+
+test('flyout sparklines are a tinted area under a coloured line, not a filled shape', async ({ page }) => {
+  await page.goto('/flyout.html?manual');
+  await tick(page, 3);
+  const spark = page.locator('.frow svg').first();
+  await expect(spark).toBeVisible();
+  const style = await spark.evaluate((svg) => {
+    const area = getComputedStyle(svg.querySelector('.a')!);
+    const line = getComputedStyle(svg.querySelector('.l')!);
+    return { areaOpacity: Number(area.opacity), lineFill: line.fill, lineStroke: line.stroke };
+  });
+  expect(style.areaOpacity).toBeLessThan(0.5);
+  expect(style.lineFill).toBe('none');
+  expect(style.lineStroke).not.toBe('none');
+});

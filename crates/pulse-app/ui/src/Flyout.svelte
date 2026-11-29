@@ -67,7 +67,7 @@
   {:else}
     {#each rows as r (r.view)}
       <button type="button" class="frow c-{r.color}" onclick={() => open(r.view)} aria-label="{r.label} {r.value}, open {r.label}">
-        <span class="k">{r.label}</span><span class="v num">{r.value}</span><Spark data={r.data} max={r.max} cls="" />
+        <span class="k">{r.label}</span><span class="v num">{r.value}</span><Spark data={r.data} max={r.max} cls="fspark" />
       </button>
     {/each}
     <h3 id="fly-apps">Busiest apps</h3>

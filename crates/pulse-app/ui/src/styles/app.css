@@ -88,8 +88,8 @@ main:focus, main:focus-visible { outline: none; }
 .tile .v small { font-size: 15px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
 .tile .s { color: var(--muted); font-size: 12.5px; min-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spark { display: block; width: calc(100% + 32px); margin: 8px -16px 0; height: 44px; }
-.spark .a, .chart .a { fill: var(--c); opacity: .14; stroke: none; }
-.spark .l, .chart .l { fill: none; stroke: var(--c); stroke-width: 1.75; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.spark .a, .fspark .a, .chart .a { fill: var(--c); opacity: .14; stroke: none; }
+.spark .l, .fspark .l, .chart .l { fill: none; stroke: var(--c); stroke-width: 1.75; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .chart .l2 { fill: none; stroke: var(--c2, var(--c)); stroke-width: 1.75; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 .c-cpu { --c: var(--cpu); } .c-mem { --c: var(--mem); } .c-gpu { --c: var(--gpu); } .c-disk { --c: var(--disk); }
 .c-net { --c: var(--net); } .c-batt { --c: var(--batt); } .c-crit { --c: var(--crit); } .c-accent { --c: var(--accent); }
@@ -244,7 +244,7 @@ select { border: 1px solid var(--border-strong); background: var(--surface); bor
 .frow:hover { background: var(--surface2); }
 .frow .k { color: var(--c); font-weight: 600; font-size: 13px; }
 .frow .v { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.frow svg { height: 22px; width: 100%; }
+.frow .fspark { display: block; height: 22px; width: 100%; }
 .frow.app { grid-template-columns: minmax(0, 1fr) auto; }
 .frow.app span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .flyout h3 { font: 600 11px var(--ui); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 12px 14px 4px; }
@@ -284,8 +284,8 @@ select { border: 1px solid var(--border-strong); background: var(--surface); bor
   .nav[aria-current="page"], .seg button[aria-pressed="true"], .palette li[aria-selected="true"], tbody tr.selected {
     forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .nav[aria-current="page"] .live, .palette li[aria-selected="true"] span { color: HighlightText; }
-  .spark .l, .chart .l, .chart .l2 { stroke: CanvasText; }
-  .spark .a, .chart .a { fill: CanvasText; opacity: .2; }
+  .spark .l, .fspark .l, .chart .l, .chart .l2 { stroke: CanvasText; }
+  .spark .a, .fspark .a, .chart .a { fill: CanvasText; opacity: .2; }
   .meter, .cellbar, .stack { border: 1px solid CanvasText; }
   .meter i, .cellbar i, .core .bar-fill, .stack i { forced-color-adjust: none; background: Highlight; }
   .switch::after { forced-color-adjust: none; background: CanvasText; }
