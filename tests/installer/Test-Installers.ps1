@@ -160,8 +160,12 @@ Expect ($null -ne $machineDir) 'HKLM\Software\Pulse\InstallDir recorded'
 $machineApp = Join-Path $machineDir 'pulse-app.exe'
 Expect ((Test-Path $machineApp) -and (Test-Path (Join-Path $machineDir 'pulse.exe'))) "app and CLI installed in $machineDir"
 Expect ($machineDir.StartsWith($env:ProgramFiles, [StringComparison]::OrdinalIgnoreCase)) 'per-machine install is under Program Files'
-$commonLink = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Pulse.lnk'
-Expect (Test-Path $commonLink) 'common Start menu shortcut created'
+# The MSI puts the shortcut in a "Pulse" folder; the app looks for it in both places (toast.rs).
+$commonPrograms = [Environment]::GetFolderPath('CommonPrograms')
+$commonLink = @((Join-Path $commonPrograms 'Pulse.lnk'), (Join-Path $commonPrograms 'Pulse\Pulse.lnk')) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $commonLink) { $commonLink = Join-Path $commonPrograms 'Pulse\Pulse.lnk' }
+Expect (Test-Path $commonLink) "common Start menu shortcut created ($commonLink)"
+Expect ((Shortcut-Target $commonLink) -ieq $machineApp) 'common shortcut targets the per-machine app'
 Start-Process -FilePath $machineApp -ArgumentList '--background' | Out-Null
 Wait-Until { & (Join-Path $machineDir 'pulse.exe') status --json 2>$null | Out-Null; $LASTEXITCODE -eq 0 } 60 'per-machine app answers its CLI' | Out-Null
 Stop-Pulse $machineApp
