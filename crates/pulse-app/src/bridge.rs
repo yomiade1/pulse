@@ -152,7 +152,7 @@ impl PolicyView {
     }
 }
 
-/// About and health details: diagnostics live here, not in the main status line (U4).
+/// About and health details: diagnostics live here, not in the main status line.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HealthReport {
@@ -230,7 +230,7 @@ pub const THEMES: [&str; 3] = ["System", "Light", "Dark"];
 pub const MAX_PROJECT_ROOTS: usize = 64;
 
 /// Applies a partial settings change from the page. Every field is validated; on any error nothing is applied
-/// and each failing field gets a plain-language message for inline display (U5).
+/// and each failing field gets a plain-language message for inline display.
 pub fn apply_patch(
     current: &Settings,
     patch: &Value,

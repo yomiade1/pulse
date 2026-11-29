@@ -1,7 +1,7 @@
 <script lang="ts">
   // The confirmation for ending a process, in one place so its style can change later. Graceful close needs
   // one confirmation in both styles. Force needs the exact process name typed ("typed", the 0.2.1 safety level)
-  // or a second explicit button press ("two-step", the prototype's design). The engine checks the name again.
+  // or a second explicit button press ("two-step"). The engine checks the name again.
   // Ending a tree is a force action on every member and confirms with the root's name, listing the members.
   import type { ConfirmStyle } from '../lib/types';
   let {

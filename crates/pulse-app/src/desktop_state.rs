@@ -1,5 +1,5 @@
 //! State that belongs to the desktop app rather than the engine: window placement per monitor and whether the
-//! close-to-tray explanation was shown (U8). Kept in `desktop.json` next to `settings.json` so the shared
+//! close-to-tray explanation was shown. Kept in `desktop.json` next to `settings.json` so the shared
 //! settings file stays in the 0.2.1 format. A damaged file is ignored (the defaults are harmless).
 
 use crate::placement::Placement;

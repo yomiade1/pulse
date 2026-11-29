@@ -278,7 +278,7 @@ impl Engine {
         Ok(())
     }
 
-    /// Stops every thread, waiting at most [`SHUTDOWN_TIMEOUT`]. Returns the names of threads that did not stop (B13).
+    /// Stops every thread, waiting at most [`SHUTDOWN_TIMEOUT`]. Returns the names of threads that did not stop.
     pub fn shutdown(&self) -> Vec<&'static str> {
         self.shared.stop.store(true, Ordering::SeqCst);
         self.shared.signal();
@@ -474,7 +474,7 @@ impl Engine {
     }
 
     /// Inspects an exact process instance. With `arguments`, the command line is read, cleaned, redacted unless
-    /// redaction is turned off, and the read is logged (S3). Permission is checked by the caller.
+    /// redaction is turned off, and the read is logged. Permission is checked by the caller.
     pub fn inspect(&self, row: &ProcessRow, arguments: bool, caller: &str) -> ProcessDetail {
         let mut detail = platform::inspect(row, arguments);
         if arguments && let Some(command) = detail.command_line.take() {
@@ -631,7 +631,7 @@ impl Drop for Engine {
     }
 }
 
-/// Appends one entry per explicit command-line read to `command-line-access.jsonl` (S3).
+/// Appends one entry per explicit command-line read to `command-line-access.jsonl`.
 fn log_command_line_read(
     store: &SettingsStore,
     row: &ProcessRow,
@@ -766,7 +766,7 @@ fn sample_loop(s: &Shared) {
     let mut collector: Option<Box<dyn Sampler>> = None;
     let mut history: Option<History> = None;
     let mut consecutive_failures = 0;
-    // History retries back off from 5 seconds to 10 minutes instead of reopening on every sample (B9).
+    // History retries back off from 5 seconds to 10 minutes instead of reopening on every sample.
     let mut retry = Backoff::new(Duration::from_secs(5), Duration::from_secs(600));
     let mut policy_checked = Instant::now();
     while !s.stopping() {
@@ -901,7 +901,7 @@ fn history_failed(
     None
 }
 
-/// Port inventory off the sampling thread (B10), every five sample intervals, starting with the first snapshot.
+/// Port inventory off the sampling thread, every five sample intervals, starting with the first snapshot.
 fn ports_loop(s: &Shared) {
     // Firewall rules change rarely and take a few hundred COM calls to read: refreshed about once a minute.
     let mut firewall: Option<crate::firewall::Facts> = None;
@@ -998,7 +998,7 @@ fn discovery_loop(s: &Shared) {
                 &links,
             );
             if reads > 0 || cwd_reads > 0 {
-                // One entry per pass, in the same log as command-line reads (S3); nothing read is stored.
+                // One entry per pass, in the same log as command-line reads; nothing read is stored.
                 let entry = serde_json::json!({ "at": Timestamp::now(), "caller": "projects", "reads": reads, "workingDirectoryReads": cwd_reads, "returned": false });
                 let _ = crate::resilience::append_rotated(&s.store.root().join("command-line-access.jsonl"), &format!("{entry}\n"), 1024 * 1024);
             }

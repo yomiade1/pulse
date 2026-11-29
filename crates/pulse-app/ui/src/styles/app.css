@@ -1,4 +1,4 @@
-/* Pulse interface: layout and components, ported from design/prototype/index.html. Colours come only from
+/* Pulse interface: layout and components. Colours come only from
    tokens.css; forced-colors (Windows high contrast) and reduced motion are handled at the end. */
 
 html, body { height: 100%; margin: 0; }

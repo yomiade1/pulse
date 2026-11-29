@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Changes apply as they are made; a value that cannot be used is explained next to its control (U5).
+  // Changes apply as they are made; a value that cannot be used is explained next to its control.
   import AlertRulesEditor from '../components/AlertRules.svelte';
   import Icon from '../components/Icon.svelte';
   import Segmented from '../components/Segmented.svelte';

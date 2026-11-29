@@ -1,6 +1,6 @@
 //! The per-user named pipe `\\.\pipe\PulseWindows-<user SID>`: one UTF-8 JSON request line and one reply
 //! line per connection. The pipe is restricted to the current user, rejects remote clients, and exists only
-//! while integrations are enabled (S4).
+//! while integrations are enabled.
 
 /// Requests are limited to 64 KiB, replies to 4 MiB.
 pub const REQUEST_LIMIT: usize = 65536;
@@ -119,7 +119,7 @@ mod windows_pipe {
     }
 
     async fn handle(mut pipe: NamedPipeServer, endpoints: Arc<dyn Endpoints>) {
-        // A client must send its request promptly; an idle connection cannot hold a listener for the full answer budget (S4).
+        // A client must send its request promptly; an idle connection cannot hold a listener for the full answer budget.
         let line =
             match tokio::time::timeout(READ_DEADLINE, read_line(&mut pipe, REQUEST_LIMIT)).await {
                 Ok(Ok(Some(line))) => line,

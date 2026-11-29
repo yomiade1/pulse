@@ -1,6 +1,6 @@
 //! History in SQLite, schema 4, migrated in place so a 0.2.1 or 0.3.0 database upgrades without data loss.
-//! App usage is accumulated in memory and written once per flush interval (B8); schema migrations are explicit,
-//! damaged files are quarantined, and a database written by a newer version is left untouched (B9).
+//! App usage is accumulated in memory and written once per flush interval; schema migrations are explicit,
+//! damaged files are quarantined, and a database written by a newer version is left untouched.
 //!
 //! Schema 4 (1.0) adds minute and hour roll-ups of the system readings (`readings_minute`, `readings_hour`), each
 //! row holding time-weighted sums and the observed seconds behind them, so any range is read from at most a few
@@ -55,7 +55,7 @@ fn upsert_rollup(table: &str) -> String {
 const MIGRATIONS: [&str; 3] = [
     "CREATE TABLE IF NOT EXISTS readings(at INTEGER PRIMARY KEY,cpu REAL,memory REAL,rx REAL,tx REAL,interval REAL); CREATE TABLE IF NOT EXISTS app_hours(hour INTEGER,identity TEXT,name TEXT,cpu_sum REAL,cpu_observed REAL,memory_sum REAL,observed REAL,PRIMARY KEY(hour,identity));",
     "CREATE TABLE IF NOT EXISTS readings(at INTEGER PRIMARY KEY,cpu REAL,memory REAL,rx REAL,tx REAL,interval REAL); CREATE TABLE IF NOT EXISTS app_hours(hour INTEGER,identity TEXT,name TEXT,cpu_sum REAL,cpu_observed REAL,memory_sum REAL,observed REAL,PRIMARY KEY(hour,identity));",
-    // 3: seconds of CPU coverage where some member processes had no reading (B3).
+    // 3: seconds of CPU coverage where some member processes had no reading.
     "ALTER TABLE app_hours ADD COLUMN cpu_partial REAL NOT NULL DEFAULT 0;",
 ];
 

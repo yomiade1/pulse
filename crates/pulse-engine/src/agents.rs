@@ -1,6 +1,6 @@
 //! Opt-in local Codex/Claude session metadata. Only the id and working folder are read from the start of
 //! each log; activity state stays unknown. Results are cached by path, size and modification time, so an
-//! unchanged log is never read again (B17).
+//! unchanged log is never read again.
 
 use crate::model::{AgentInventory, AgentSession};
 use crate::text;

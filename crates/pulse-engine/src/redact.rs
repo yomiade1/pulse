@@ -1,4 +1,4 @@
-//! Redaction of obvious secrets in command lines (S3). Applied by default to every command line the engine
+//! Redaction of obvious secrets in command lines. Applied by default to every command line the engine
 //! hands to integrations; the desktop can turn it off in Settings. It is a safety net for common patterns,
 //! not a guarantee: anything that does not look like a secret is passed through.
 

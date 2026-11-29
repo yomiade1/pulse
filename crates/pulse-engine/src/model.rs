@@ -62,7 +62,7 @@ pub struct ProcessRow {
     pub io_rate: Option<f64>,
 }
 
-/// Processes grouped by executable identity. `cpu` sums the members that have a reading (B3).
+/// Processes grouped by executable identity. `cpu` sums the members that have a reading.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct AppRow {
@@ -77,7 +77,7 @@ pub struct AppRow {
     pub cpu_partial: bool,
 }
 
-/// A fixed volume (B18). Added in 0.3.0; the system volume is also reported as `DiskFree`/`DiskTotal`.
+/// A fixed volume. Added in 0.3.0; the system volume is also reported as `DiskFree`/`DiskTotal`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Volume {
@@ -90,7 +90,7 @@ pub struct Volume {
     pub status: String,
 }
 
-/// A network adapter with its classification (B18). Added in 0.3.0. Only `included` adapters count toward
+/// A network adapter with its classification. Added in 0.3.0. Only `included` adapters count toward
 /// `Download`/`Upload`; virtual adapters (Hyper-V, WSL, VPN, tunnels) carry traffic already counted elsewhere.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -127,10 +127,10 @@ pub struct Snapshot {
     pub disk_write: Option<Metric>,
     pub core_cpu: Option<Vec<Metric>>,
     pub wall_clock_discontinuity: bool,
-    /// Every fixed volume (B18, added in 0.3.0).
+    /// Every fixed volume (added in 0.3.0).
     #[serde(default)]
     pub volumes: Vec<Volume>,
-    /// Network adapters with classification (B18, added in 0.3.0).
+    /// Network adapters with classification (added in 0.3.0).
     #[serde(default)]
     pub adapters: Vec<Adapter>,
 }

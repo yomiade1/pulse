@@ -110,7 +110,7 @@ pub fn run(launch: Launch) {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let setup_core = core.clone();
     let result = tauri::Builder::default()
-        // Must be first: a second launch hands its arguments to this instance and exits (B11).
+        // Must be first: a second launch hands its arguments to this instance and exits.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             let second = Launch::parse(argv.into_iter().skip(1));
             if second.quit {
@@ -528,7 +528,7 @@ fn theme_of(s: &Settings) -> Option<tauri::Theme> {
     }
 }
 
-/// The native title bar follows the Pulse theme (B6).
+/// The native title bar follows the Pulse theme.
 fn apply_theme(app: &AppHandle, s: &Settings) {
     for w in app.webview_windows().values() {
         let _ = w.set_theme(theme_of(s));
@@ -588,7 +588,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 }
 
 /// Creates the flyout hidden; it is positioned and shown when the page reports its height (`flyout_ready`), so
-/// it never flashes in the wrong place (B5).
+/// it never flashes in the wrong place.
 fn open_flyout(app: &AppHandle) {
     if app.get_webview_window(FLYOUT).is_some() {
         return;
@@ -702,7 +702,7 @@ fn show_main(app: &AppHandle, view: Option<String>) {
     let _ = w.set_focus();
 }
 
-/// Remembers where the main window is, per monitor (B11).
+/// Remembers where the main window is, per monitor.
 fn record_placement(w: &WebviewWindow) {
     if w.is_minimized().unwrap_or(false) {
         return;
@@ -750,7 +750,7 @@ fn window_event(window: &tauri::Window, event: &WindowEvent) {
             }
             core.save_desktop();
             if !lock(&core.desktop).close_hint_shown {
-                // First close: explain inside the window that monitoring continues in the tray (U8).
+                // First close: explain inside the window that monitoring continues in the tray.
                 api.prevent_close();
                 let _ = window.emit(events::CLOSE_REQUESTED, ());
             }
@@ -781,7 +781,7 @@ fn quit(app: &AppHandle) {
     let engine = lock(&core.engine).take();
     std::thread::spawn(move || {
         if let Some(e) = engine {
-            // Bounded to three seconds (B13).
+            // Bounded to three seconds.
             let stuck = e.shutdown();
             if !stuck.is_empty() {
                 resilience::error_log::note(&format!(
@@ -978,7 +978,7 @@ async fn inspect(
 ) -> Result<ProcessDetail, String> {
     let e = core.engine()?;
     let row = bridge::find_process(e.current().as_deref(), pid, &created)?;
-    // The person asked for the command line in the inspector; it is redacted per settings and logged (S3).
+    // The person asked for the command line in the inspector; it is redacted per settings and logged.
     blocking(move || Ok(e.inspect(&row, arguments, "desktop"))).await
 }
 
@@ -1116,7 +1116,7 @@ async fn open_main(app: AppHandle, core: Shared<'_>, view: Option<String>) -> Re
     Ok(())
 }
 
-/// The flyout page has laid itself out: size it to its content, place it by the tray and show it (U9).
+/// The flyout page has laid itself out: size it to its content, place it by the tray and show it.
 #[tauri::command]
 async fn flyout_ready(app: AppHandle, core: Shared<'_>, height: f64) -> Result<(), String> {
     let Some(w) = app.get_webview_window(FLYOUT) else {

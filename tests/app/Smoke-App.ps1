@@ -160,13 +160,13 @@ try {
     $report.checks.windowOpened = $true
 
     # Engine sampling, through the pipe that exists only because integrations are on.
-    $s1 = Wait-Status 'open-1'
+    $firstStatus = Wait-Status 'open-1'
     Start-Sleep -Seconds 5
-    $s2 = Wait-Status 'open-2'
+    $secondStatus = Wait-Status 'open-2'
     # A new snapshot identity 5 s later shows the engine is sampling.
-    $report.checks.engineSampling = [bool]$s1.Data.Id -and [bool]$s2.Data.Id -and $s1.Data.Id -ne $s2.Data.Id
-    $report.checks.health = $s2.Data.health
-    if (-not $report.checks.engineSampling) { throw "No new snapshot within 5 s: $($s1.Data.Id) / $($s2.Data.Id)" }
+    $report.checks.engineSampling = [bool]$firstStatus.Data.Id -and [bool]$secondStatus.Data.Id -and $firstStatus.Data.Id -ne $secondStatus.Data.Id
+    $report.checks.health = $secondStatus.Data.health
+    if (-not $report.checks.engineSampling) { throw "No new snapshot within 5 s: $($firstStatus.Data.Id) / $($secondStatus.Data.Id)" }
 
     # Screenshot once the page has had time to render.
     Start-Sleep -Seconds 3
@@ -189,8 +189,8 @@ try {
         Start-Sleep -Milliseconds 500
     }
     $report.checks.webviewProcessesAfterClose = $webviews
-    $s3 = Wait-Status 'hidden'
-    $report.checks.engineSamplingWhileHidden = $s3.Data.Id -ne $s2.Data.Id
+    $hiddenStatus = Wait-Status 'hidden'
+    $report.checks.engineSamplingWhileHidden = $hiddenStatus.Data.Id -ne $secondStatus.Data.Id
     if (-not $report.checks.engineSamplingWhileHidden) { throw 'No new snapshot while hidden to the tray.' }
 
     $hidden = Measure-Phase $proc.Id 'hidden to tray'

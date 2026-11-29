@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The explanation comes from the metric's own status (B7): a reading is never shown next to "no provider".
+  // The explanation comes from the metric's own status: a reading is never shown next to "no provider".
   import Empty from '../components/Empty.svelte';
   import MetricPage from '../components/MetricPage.svelte';
   import ViewHead from '../components/ViewHead.svelte';

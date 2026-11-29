@@ -1,4 +1,4 @@
-//! Window placement (B11): a default that fits the work area of small or scaled displays, placement remembered
+//! Window placement: a default that fits the work area of small or scaled displays, placement remembered
 //! per monitor, and clamping so a restored window is never off screen or larger than the work area.
 //! All values are physical pixels.
 

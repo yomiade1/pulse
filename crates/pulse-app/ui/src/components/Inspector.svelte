@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The docked inspector (U6): live values from each sample, structured details read once on request, the
-  // command line only when asked for (redacted, S3), and actions through the engine's guard.
+  // The docked inspector: live values from each sample, structured details read once on request, the
+  // command line only when asked for (redacted), and actions through the engine's guard.
   import { api, message } from '../lib/bridge';
   import { baseName, bytes, count, dateTime, duration, pct, rate, ticksToDate } from '../lib/format';
   import { closeInspector, openInspector, processKey } from '../lib/inspect';

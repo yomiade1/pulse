@@ -1,6 +1,6 @@
 // Application state. Large records (snapshot, inventories, series) are held as raw state and replaced
 // wholesale when the engine pushes a new one; views derive what they show, and keyed blocks update existing
-// elements in place instead of rebuilding the view (B1).
+// elements in place instead of rebuilding the view.
 import { api, message, on } from './bridge';
 import { applyTheme } from './theme';
 import { SERIES_LIMIT, toast } from './ui.svelte';

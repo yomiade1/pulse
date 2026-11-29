@@ -1,4 +1,4 @@
-//! The tray flyout's toggle and position (B5, U9).
+//! The tray flyout's toggle and position.
 //!
 //! Clicking the tray icon while the flyout is open first deactivates the flyout (it closes on losing focus) and
 //! then delivers the click. Without care that click reopens it, so the icon could never close the flyout. The

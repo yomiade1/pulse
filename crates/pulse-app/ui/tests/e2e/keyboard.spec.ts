@@ -1,4 +1,4 @@
-// Keyboard-only walkthroughs of the main flows (B4, U1, U5, U6, U8). No mouse is used in these tests.
+// Keyboard-only walkthroughs of the main flows. No mouse is used in these tests.
 import { expect, test } from '@playwright/test';
 import { calls, open, tick } from './helpers';
 
@@ -16,7 +16,7 @@ test('navigate sections with the keyboard; the current section is announced', as
   await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: /^Overview/ })).not.toHaveAttribute('aria-current', /.*/);
 });
 
-test('rows open the inspector with Enter, arrows move between rows, Escape returns focus (B4)', async ({ page }) => {
+test('rows open the inspector with Enter, arrows move between rows, Escape returns focus', async ({ page }) => {
   await open(page, 'processes');
   const table = page.getByRole('table', { name: 'Apps' });
   const rows = table.locator('tbody tr');
@@ -104,7 +104,7 @@ test('protected processes explain why they cannot be ended', async ({ page }) =>
   await expect(inspector.getByRole('button', { name: /End process/ })).toHaveCount(0);
 });
 
-test('command line is shown only on request and is redacted (S3)', async ({ page }) => {
+test('command line is shown only on request and is redacted', async ({ page }) => {
   await open(page, 'processes');
   await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Processes' }).press('Enter');
   await page.getByRole('searchbox', { name: 'Filter by name' }).fill('node');
@@ -140,7 +140,7 @@ test('Ctrl+K palette finds a section and returns focus on Escape', async ({ page
   await expect(page.getByRole('complementary', { name: 'node.exe' })).toBeVisible();
 });
 
-test('settings apply instantly with switches and show inline validation (U5)', async ({ page }) => {
+test('settings apply instantly with switches and show inline validation', async ({ page }) => {
   await open(page, 'settings');
   const sw = page.getByRole('switch', { name: 'Command line and MCP access' });
   await expect(sw).toHaveAttribute('aria-checked', 'false');
@@ -169,7 +169,7 @@ test('settings apply instantly with switches and show inline validation (U5)', a
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('the first close explains the tray once (U8)', async ({ page }) => {
+test('the first close explains the tray once', async ({ page }) => {
   await open(page);
   await page.evaluate(() => window.__pulseMock.emit('pulse://close-requested', null));
   const sheet = page.getByRole('alertdialog', { name: 'Pulse keeps running in the notification area' });
@@ -180,7 +180,7 @@ test('the first close explains the tray once (U8)', async ({ page }) => {
   expect(await calls(page, 'close_to_tray')).toHaveLength(1);
 });
 
-test('values update while a row keeps keyboard focus (B1)', async ({ page }) => {
+test('values update while a row keeps keyboard focus', async ({ page }) => {
   await open(page, 'processes');
   const row = page.getByRole('table', { name: 'Apps' }).locator('tbody tr').nth(2);
   await row.focus();

@@ -1,4 +1,4 @@
-//! Network adapter classification and totals (B18). Virtual adapters (Hyper-V and WSL switches, VPN and
+//! Network adapter classification and totals. Virtual adapters (Hyper-V and WSL switches, VPN and
 //! tunnel interfaces, virtual machine host adapters) carry traffic that a physical adapter also counts, so
 //! they are reported per adapter but excluded from the machine totals.
 

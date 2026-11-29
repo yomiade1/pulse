@@ -52,7 +52,7 @@ pub fn upper_invariant(text: &str) -> String {
         .collect()
 }
 
-/// Groups process rows into apps. Known CPU readings are summed; members without one are counted (B3).
+/// Groups process rows into apps. Known CPU readings are summed; members without one are counted.
 /// Ordered by CPU descending with unknown CPU last; ties keep first-seen order.
 pub fn group(rows: &[ProcessRow]) -> Vec<AppRow> {
     let mut order: Vec<String> = Vec::new();

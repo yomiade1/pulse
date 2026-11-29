@@ -1,4 +1,4 @@
-// U3: every text colour in every theme reaches 4.5:1 against each surface it is drawn on. The tokens are read
+// Every text colour in every theme reaches 4.5:1 against each surface it is drawn on. The tokens are read
 // from the stylesheet itself so a change to a colour is checked here.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -46,7 +46,7 @@ const pairs: [string, string[]][] = [
   ['surface', ['crit']], // danger button
 ];
 
-describe('colour contrast (U3)', () => {
+describe('colour contrast', () => {
   for (const [name, t] of Object.entries(themes)) {
     it(`${name} theme defines every token`, () => {
       for (const [fg, bgs] of pairs) for (const k of [fg, ...bgs]) expect(t[k], `${name} --${k}`).toMatch(/^#/);

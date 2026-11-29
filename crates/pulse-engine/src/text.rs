@@ -1,5 +1,5 @@
 //! Text that other local programs control (process names, paths, window and container names, session
-//! metadata, command lines) is untrusted (S2). Before it leaves the engine it is capped in length and stripped
+//! metadata, command lines) is untrusted. Before it leaves the engine it is capped in length and stripped
 //! of control and invisible formatting characters, so it cannot smuggle terminal escapes, fake line breaks or
 //! hidden instructions into a terminal, a log or an assistant's context.
 

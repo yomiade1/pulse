@@ -1,4 +1,4 @@
-// Session 4 features: layout polish, managed (policy) settings, updates, diagnostics, zoomable history.
+// Layout polish, managed (policy) settings, updates, diagnostics, zoomable history.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { calls, open, tick } from './helpers';

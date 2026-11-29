@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Shown the first time the window is closed (U8): Pulse keeps monitoring in the notification area.
+  // Shown the first time the window is closed: Pulse keeps monitoring in the notification area.
   import { api } from '../lib/bridge';
   import { app } from '../lib/state.svelte';
   let first: HTMLButtonElement;

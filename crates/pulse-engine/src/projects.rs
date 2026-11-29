@@ -397,7 +397,7 @@ mod tests {
         let procs = vec![
             samples::process(1, Some(r"C:\code\web\node_modules\x.exe")),
             samples::process(2, Some(r"C:\code\tool.exe")),
-            samples::process(3, Some(r"C:\codex\x.exe")),
+            samples::process(3, Some(r"C:\coder\x.exe")),
             samples::process(4, None),
         ];
         let inv = read(&roots, &procs, false, |_| panic!("arguments not inspected"));

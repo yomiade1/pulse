@@ -53,7 +53,7 @@ const metric = (value, unit, source, at, status = value == null ? 'unavailable' 
 function frame(i) {
   const at = T0 + i * INTERVAL * 1000;
   const processes = procs.map((p, n) => {
-    // One newly started chrome helper has no CPU reading in the first frame (B3: partial app CPU).
+    // One newly started chrome helper has no CPU reading in the first frame (partial app CPU).
     const fresh = i === 0 && n === 1;
     const cpu = p.mem == null && p.pid !== 4 ? null : fresh ? null : Math.max(0, p.base * r(0.4, 1.8));
     return {

@@ -1,4 +1,4 @@
-// Opening and closing the inspector, returning focus to where the person was (B4, U6).
+// Opening and closing the inspector, returning focus to where the person was.
 import { app, type Target } from './state.svelte';
 
 let returnTo: HTMLElement | null = null;

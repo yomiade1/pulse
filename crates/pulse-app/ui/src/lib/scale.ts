@@ -1,6 +1,6 @@
 // Chart scales and geometry. Percent charts use a fixed 0–100 scale. Byte-rate charts use a "nice" scale
 // (powers of two over 16 KB/s) that grows at once when exceeded but shrinks only after the data has stayed
-// well below it for a while, so a single spike does not flatten the chart and the axis does not jitter (B14).
+// well below it for a while, so a single spike does not flatten the chart and the axis does not jitter.
 
 export const SLOTS = 60;
 const FLOOR = 16 * 1024;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The status line says in plain words whether readings are live; details are in About & health (U4).
+  // The status line says in plain words whether readings are live; details are in About & health.
   import { clock } from '../lib/format';
   import { router } from '../lib/nav.svelte';
   import { app } from '../lib/state.svelte';

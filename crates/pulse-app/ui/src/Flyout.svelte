@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The tray flyout (U9): borderless, sized to its content, compact rows. It is created when the tray icon is
+  // The tray flyout: borderless, sized to its content, compact rows. It is created when the tray icon is
   // clicked and destroyed when it loses focus; the host shows it only after this page reports its height.
   import { tick } from 'svelte';
   import Spark from './components/Spark.svelte';

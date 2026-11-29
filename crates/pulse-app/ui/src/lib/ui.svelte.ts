@@ -1,4 +1,4 @@
-// Toasts: non-modal, de-duplicated, rate-limited feedback (B2, U5). Announced through one polite live region.
+// Toasts: non-modal, de-duplicated, rate-limited feedback. Announced through one polite live region.
 export const SERIES_LIMIT = 120;
 
 export type Tone = 'info' | 'warn' | 'error';

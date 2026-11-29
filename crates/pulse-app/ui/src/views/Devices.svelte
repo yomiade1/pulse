@@ -1,6 +1,6 @@
 <script lang="ts">
   // Audio sessions and Bluetooth load when the view opens and refresh while it is open; volume applies while
-  // dragging (U7).
+  // dragging.
   import Meter from '../components/Meter.svelte';
   import ViewHead from '../components/ViewHead.svelte';
   import { api, message } from '../lib/bridge';

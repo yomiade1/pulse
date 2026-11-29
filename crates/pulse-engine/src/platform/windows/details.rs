@@ -1,6 +1,6 @@
 //! On-demand inspection of one process instance: CPU time, memory, handles, threads, architecture, parent,
-//! file version and signature (embedded Authenticode, then the system catalogs, B19). Unknown values are
-//! `None`; the parent row never carries invented zeros (B20).
+//! file version and signature (embedded Authenticode, then the system catalogs). Unknown values are
+//! `None`; the parent row never carries invented zeros.
 
 use super::{Owned, process, wide};
 use crate::model::{ProcessDetail, ProcessRow};

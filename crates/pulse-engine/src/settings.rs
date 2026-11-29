@@ -1,6 +1,6 @@
 //! User settings (`settings.json`) and the data root. The file format is the 0.2.1 one: PascalCase properties,
 //! missing properties take their defaults, unknown properties are ignored. A damaged file falls back to
-//! `settings.json.bak`, then to defaults, and the caller is told (B12).
+//! `settings.json.bak`, then to defaults, and the caller is told.
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -18,7 +18,7 @@ pub struct Settings {
     pub theme: String,
     pub project_arguments: bool,
     pub alerts: bool,
-    /// Redact obvious secrets in command lines returned to integrations (S3). Added in 0.3.0; an older
+    /// Redact obvious secrets in command lines returned to integrations. Added in 0.3.0; an older
     /// desktop that rewrites the file drops it, which restores the default (on).
     pub redact_command_lines: bool,
     /// Match processes to project folders by their current working directory (read from the process, so it is

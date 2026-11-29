@@ -154,7 +154,7 @@ impl Worker {
 }
 
 /// Waits for every worker up to `timeout` in total. Returns the names of workers that had not finished; those
-/// threads are left detached (B13).
+/// threads are left detached.
 pub fn wait_all(workers: Vec<Worker>, timeout: Duration) -> Vec<&'static str> {
     let deadline = Instant::now() + timeout;
     let mut stuck = Vec::new();

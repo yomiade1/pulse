@@ -15,8 +15,8 @@
 </script>
 
 <script lang="ts" generics="T">
-  // One table for every list: keyed rows whose values update in place (B1), sortable headers with their
-  // state announced, a filter, Enter/Space to activate a row and arrow keys between rows (B4), and an order
+  // One table for every list: keyed rows whose values update in place, sortable headers with their
+  // state announced, a filter, Enter/Space to activate a row and arrow keys between rows, and an order
   // that pauses while the pointer is over the table or focus is inside it.
   import { filterRows, nextSort, reconcile, sortRows, type SortState } from '../lib/table';
   import Icon from './Icon.svelte';

@@ -1,5 +1,5 @@
 //! TCP listeners and UDP bindings for IPv4 and IPv6 with owner identity. Each owning PID is checked once per
-//! inventory (B10), and the inventory runs on its own thread, never on the sampling loop.
+//! inventory, and the inventory runs on its own thread, never on the sampling loop.
 
 use super::process;
 use crate::model::{PortInventory, PortRow, ProcessRow};
@@ -145,7 +145,7 @@ pub fn read_ports(processes: &[ProcessRow]) -> Result<PortInventory, String> {
         }
     }
     let known: HashMap<i32, &ProcessRow> = processes.iter().map(|p| (p.pid, p)).collect();
-    // One identity check per PID for the whole inventory (B10).
+    // One identity check per PID for the whole inventory.
     let mut identity: HashMap<u32, Option<(i64, String)>> = HashMap::new();
     let mut rows: Vec<PortRow> = raw
         .into_iter()

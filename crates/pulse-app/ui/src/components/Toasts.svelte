@@ -3,7 +3,7 @@
   import Icon from './Icon.svelte';
 </script>
 
-<!-- One polite live region; errors are not modal and never stack up (B2). -->
+<!-- One polite live region; errors are not modal and never stack up. -->
 <div class="toasts" role="status" aria-live="polite" aria-relevant="additions">
   {#each toasts.items as t (t.id)}
     <div class="toast" data-tone={t.tone}>

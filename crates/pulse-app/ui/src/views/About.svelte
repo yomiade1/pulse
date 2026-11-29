@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Diagnostics live here instead of the main status line (U4).
+  // Diagnostics live here instead of the main status line.
   import ViewHead from '../components/ViewHead.svelte';
   import { api, message } from '../lib/bridge';
   import { count, dateTime } from '../lib/format';

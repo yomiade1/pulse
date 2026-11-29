@@ -1,11 +1,11 @@
-// Behaviour that must not regress: in-place updates (B1), paused ordering, honest absent hardware (B7),
-// right-aligned stable charts (B14), the strict CSP, toasts instead of dialogs (B2), layout at narrow widths (B15).
+// Behaviour that must not regress: in-place updates, paused ordering, honest absent hardware,
+// right-aligned stable charts, the strict CSP, toasts instead of dialogs, layout at narrow widths.
 import { expect, test } from '@playwright/test';
 import { open, tick } from './helpers';
 
 const VIEWS = ['overview', 'processes', 'cpu', 'memory', 'gpu', 'storage', 'network', 'ports', 'projects', 'containers', 'agents', 'devices', 'history', 'settings', 'about'];
 
-test('samples update existing elements instead of rebuilding the view (B1)', async ({ page }) => {
+test('samples update existing elements instead of rebuilding the view', async ({ page }) => {
   await open(page, 'overview');
   const tile = page.locator('.tile').first();
   const value = tile.locator('.v');
@@ -44,7 +44,7 @@ test('row order pauses while the pointer is over the table and resumes after', a
   expect(changed).toBe(true);
 });
 
-test('absent hardware is hidden or explained, never faked (B7)', async ({ page }) => {
+test('absent hardware is hidden or explained, never faked', async ({ page }) => {
   await open(page, 'overview', { query: 'scenario=desktop' });
   const rail = page.getByRole('navigation', { name: 'Sections' });
   await expect(rail.getByRole('button', { name: /^GPU/ })).toHaveCount(0);
@@ -64,7 +64,7 @@ test('a reading that is still warming up shows a dash, not zero', async ({ page 
   await expect(page.locator('.big b')).toHaveText('—');
 });
 
-test('live charts are right-aligned, keep a fixed percent scale and have a text equivalent (B14)', async ({ page }) => {
+test('live charts are right-aligned, keep a fixed percent scale and have a text equivalent', async ({ page }) => {
   await open(page, 'cpu', { ticks: 2 });
   const chart = page.getByRole('img', { name: /^CPU use over the last/ });
   await expect(chart).toHaveAttribute('aria-label', /now .*%, average .*%, peak .*%/);
@@ -86,7 +86,7 @@ test('every view renders under the app CSP without errors', async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
-test('feedback is toasts in a live region, de-duplicated and capped (B2)', async ({ page }) => {
+test('feedback is toasts in a live region, de-duplicated and capped', async ({ page }) => {
   await open(page);
   for (let i = 0; i < 6; i++) await page.evaluate((n) => window.__pulseMock.emit('pulse://notice', `Notice ${n % 4}`), i);
   const region = page.getByRole('status').filter({ has: page.locator('.toast') });
@@ -113,7 +113,7 @@ test('opt-in views start with an honest empty state', async ({ page }) => {
 });
 
 for (const [w, scale] of [[400, 1], [720, 2]] as const) {
-  test(`no horizontal page scroll at ${w}px (${scale * 100}%) on any view (B15)`, async ({ browser }) => {
+  test(`no horizontal page scroll at ${w}px (${scale * 100}%) on any view`, async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: w, height: 800 }, deviceScaleFactor: scale });
     const page = await ctx.newPage();
     await open(page, 'overview');
@@ -155,7 +155,7 @@ test('history exports CSV with a toast that can show the file', async ({ page })
   await expect(toast.getByRole('button', { name: 'Show in folder' })).toBeVisible();
 });
 
-test('the flyout reports its height before it is shown (B5, U9)', async ({ page }) => {
+test('the flyout reports its height before it is shown', async ({ page }) => {
   await page.goto('/flyout.html?manual');
   await expect.poll(() => page.evaluate(() => window.__pulseMock.calls.filter((c) => c.cmd === 'flyout_ready').length)).toBe(1);
   const h = await page.evaluate(() => window.__pulseMock.calls.find((c) => c.cmd === 'flyout_ready')!.args!.height as number);

@@ -39,7 +39,7 @@ describe('StableScale', () => {
 });
 
 describe('geometry', () => {
-  it('right-aligns a short series so the newest value is at the right edge (B14)', () => {
+  it('right-aligns a short series so the newest value is at the right edge', () => {
     const g = geometry([50, 50], 100, 60, 100, 40);
     const points = g.line.slice(1).split('L');
     expect(points).toHaveLength(2);

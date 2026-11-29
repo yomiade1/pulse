@@ -1,5 +1,5 @@
 // axe-core on every view, the inspector, the palette, the close explanation and the flyout, in light and dark:
-// no serious or critical violations (includes colour contrast, U3).
+// no serious or critical violations (includes colour contrast).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { open, type Theme } from './helpers';

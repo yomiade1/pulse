@@ -1,4 +1,4 @@
-// Sections, grouped as in the prototype (U1). Hardware that is not present is left out of the rail; its view
+// Sections, grouped in the rail. Hardware that is not present is left out of the rail; its view
 // still opens (from a link or the palette) and explains why there is nothing to show.
 import type { Snapshot } from './types';
 
@@ -27,7 +27,7 @@ export function isView(v: string | null | undefined): v is ViewId {
   return !!v && v in TITLES;
 }
 
-/** A GPU reading exists (or is starting): otherwise the GPU section is hidden (B7). */
+/** A GPU reading exists (or is starting): otherwise the GPU section is hidden. */
 export function hasGpu(s: Snapshot | null): boolean {
   const g = s?.Gpu;
   return !!g && (g.Value != null || /warming/i.test(g.Status));

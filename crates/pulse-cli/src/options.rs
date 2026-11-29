@@ -1,5 +1,5 @@
 //! Command-line parsing. Options come from the operation table; unknown options are rejected and both
-//! `--name value` and `--name=value` are accepted (B16).
+//! `--name value` and `--name=value` are accepted.
 
 use pulse_ipc::spec::{ArgType, OperationSpec};
 use serde_json::{Map, Value};
